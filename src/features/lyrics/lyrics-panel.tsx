@@ -9,6 +9,7 @@ import {
   type ListRenderItem,
 } from 'react-native';
 import { Text } from '@/components/text';
+import { japaneseMetadataLocale } from '@/theme/typography';
 import {
   createAnimatedComponent,
   Easing,
@@ -47,6 +48,8 @@ const LyricRow = memo(function LyricRow({
   seekable,
   onSeek,
   translation,
+  textLocale,
+  translationLocale,
   accentColor,
   highlightColor,
   largeText,
@@ -58,6 +61,8 @@ const LyricRow = memo(function LyricRow({
   seekable: boolean;
   onSeek: (time: number) => void;
   translation?: string;
+  textLocale?: string;
+  translationLocale?: string;
   accentColor?: string;
   highlightColor?: string;
   largeText?: boolean;
@@ -101,6 +106,7 @@ const LyricRow = memo(function LyricRow({
     >
       <AnimatedRow style={animatedStyle}>
         <Text
+          textLocale={textLocale}
           style={[
             styles.lyric,
             largeText && styles.largeLyric,
@@ -111,6 +117,7 @@ const LyricRow = memo(function LyricRow({
         </Text>
         {!!translation && (
           <Text
+            textLocale={translationLocale}
             style={[styles.translation, highlightColor ? { color: highlightColor } : undefined]}
           >
             {translation}
@@ -127,6 +134,8 @@ const LyricLines = memo(function LyricLines({
   lines,
   synced,
   translations,
+  textLocale,
+  translationLocale,
   offsetMs = 0,
   accentColor,
   highlightColor,
@@ -135,6 +144,8 @@ const LyricLines = memo(function LyricLines({
   lines: LyricLine[];
   synced: boolean;
   translations?: TranslatedLyrics;
+  textLocale?: string;
+  translationLocale?: string;
   offsetMs?: number;
   accentColor?: string;
   highlightColor?: string;
@@ -187,6 +198,8 @@ const LyricLines = memo(function LyricLines({
       <LyricRow
         line={item}
         translation={translations?.[item.id]}
+        textLocale={textLocale}
+        translationLocale={translationLocale}
         active={index === active}
         past={active >= 0 && index < active}
         synced={synced}
@@ -211,6 +224,8 @@ const LyricLines = memo(function LyricLines({
       seekToLine,
       synced,
       translations,
+      textLocale,
+      translationLocale,
       accentColor,
       highlightColor,
       largeText,
@@ -360,6 +375,12 @@ export function LyricsPanel({
         synced={data.kind === 'synced'}
         offsetMs={timing.offsetMs}
         translations={translation.shown ? translation.lines : undefined}
+        textLocale={
+          translation.shown
+            ? translation.preferences.options.source
+            : japaneseMetadataLocale(song.title, song.artist, song.albumArtist, song.album)
+        }
+        translationLocale={translation.shown ? translation.preferences.options.target : undefined}
       />
     );
   } else {

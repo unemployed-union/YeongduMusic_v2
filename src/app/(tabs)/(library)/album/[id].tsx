@@ -23,6 +23,7 @@ import { useAlbumSongs } from '@/features/library/queries';
 import { albumArtistLabel, albumTitleFromId } from '@/features/library/album-library';
 import { albumDiscLayout, type AlbumTrackRow } from '@/features/library/album-disc-layout';
 import { useAppColorScheme, useColors } from '@/theme/tokens';
+import { japaneseMetadataLocale } from '@/theme/typography';
 import type { Album, Song } from '@/types/music';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLibraryDetailPreferences } from '@/stores/library-detail-preferences';
@@ -224,6 +225,8 @@ export default function AlbumScreen() {
                       }
                     >
                       <Text
+                        musicTitle
+                        textLocale={japaneseMetadataLocale(artist)}
                         style={[
                           styles.title,
                           wide && { textAlign: 'left', marginTop: 0 },

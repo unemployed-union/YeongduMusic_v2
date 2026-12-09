@@ -1,15 +1,26 @@
 import { Children, forwardRef, isValidElement, useMemo, type ReactNode } from 'react';
 import {
   Platform,
+  StyleSheet,
   Text as NativeText,
   type TextInstance,
   type TextProps,
   type TextStyle,
 } from 'react-native';
-import { androidTextStyle } from '@/theme/typography';
+import {
+  androidEmojiStyle,
+  androidJapaneseParagraphStyle,
+  androidJapaneseTextStyle,
+  androidTextStyle,
+} from '@/theme/typography';
+import { getTextRuns, type TextRun } from '@/theme/japanese-text';
 import { characterWrap } from './character-wrap';
 
-export type AppTextProps = TextProps & { variant?: TextProps['dynamicTypeRamp'] };
+export type AppTextProps = TextProps & {
+  variant?: TextProps['dynamicTypeRamp'];
+  textLocale?: string;
+  musicTitle?: boolean;
+};
 
 const textRoles: Record<string, TextStyle> = {
   largeTitle: { fontSize: 34, fontWeight: '700' },
@@ -40,9 +51,34 @@ function plainText(children: ReactNode): string {
   return '';
 }
 
+function androidTextSections(children: ReactNode, locale?: string) {
+  const sections: ({ runs: readonly TextRun[] } | { node: ReactNode })[] = [];
+  let text = '';
+  function flush() {
+    if (text) {
+      const runs = getTextRuns(text, locale);
+      sections.push(runs.length ? { runs } : { node: text });
+      text = '';
+    }
+  }
+  Children.forEach(children, (child) => {
+    if (typeof child === 'string' || typeof child === 'number') {
+      text += child;
+    } else if (child != null) {
+      flush();
+      sections.push({ node: child });
+    }
+  });
+  flush();
+  return sections;
+}
+
 /** Word wrapping with character breaks for Hangul, native refs and original spoken labels. */
 export const Text = forwardRef<TextInstance, AppTextProps>(function Text(
-  { children, style, accessibilityLabel, numberOfLines, variant, dynamicTypeRamp, ...props },
+  {
+    children, style, accessibilityLabel, numberOfLines, variant, dynamicTypeRamp,
+    textLocale, musicTitle = false, ...props
+  },
   ref,
 ) {
   const content = useMemo(
@@ -51,7 +87,7 @@ export const Text = forwardRef<TextInstance, AppTextProps>(function Text(
         ? children
         : Children.map(children, (child) =>
             typeof child === 'string' || typeof child === 'number'
-              ? characterWrap(String(child))
+              ? characterWrap(String(child), Boolean(androidTextStyle))
               : child,
           ),
     [children, numberOfLines],
@@ -60,6 +96,11 @@ export const Text = forwardRef<TextInstance, AppTextProps>(function Text(
     () => accessibilityLabel ?? (plainText(children) || undefined),
     [accessibilityLabel, children],
   );
+  const sections = useMemo(
+    () => androidTextStyle ? androidTextSections(content, textLocale) : [],
+    [content, textLocale],
+  );
+  let renderedContent = content;
   let resolvedStyle = style;
   if (Platform.OS === 'web') {
     resolvedStyle = [style, webWrap];
@@ -67,6 +108,43 @@ export const Text = forwardRef<TextInstance, AppTextProps>(function Text(
     resolvedStyle = [textRoles[variant], style];
   } else if (androidTextStyle) {
     resolvedStyle = [androidTextStyle, style];
+    if (sections.some((section) => 'runs' in section)) {
+      const callerStyle = StyleSheet.flatten(style);
+      if (!callerStyle?.fontFamily) {
+        const japaneseStyle = androidJapaneseTextStyle(callerStyle?.fontWeight, musicTitle);
+        const hasJapanese = sections.some(
+          (section) => 'runs' in section && section.runs.some((run) => run.font === 'japanese'),
+        );
+        if (hasJapanese) {
+          resolvedStyle = [resolvedStyle, androidJapaneseParagraphStyle];
+        }
+        const first = sections[0];
+        if (sections.length === 1 && 'runs' in first && first.runs.length === 1) {
+          const run = first.runs[0];
+          resolvedStyle = [resolvedStyle, run.font === 'japanese' ? japaneseStyle : androidEmojiStyle];
+          renderedContent = run.text;
+        } else {
+          renderedContent = sections.flatMap((section, sectionIndex) => {
+            if ('node' in section) {
+              return section.node;
+            }
+            return section.runs.map((run, runIndex) => {
+              if (run.font === 'base') {
+                return run.text;
+              }
+              return (
+                <NativeText
+                  key={sectionIndex + ':' + runIndex}
+                  style={run.font === 'japanese' ? japaneseStyle : androidEmojiStyle}
+                >
+                  {run.text}
+                </NativeText>
+              );
+            });
+          });
+        }
+      }
+    }
   }
   return (
     <NativeText
@@ -80,7 +158,7 @@ export const Text = forwardRef<TextInstance, AppTextProps>(function Text(
       android_hyphenationFrequency="none"
       style={resolvedStyle}
     >
-      {content}
+      {renderedContent}
     </NativeText>
   );
 });

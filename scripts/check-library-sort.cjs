@@ -23,6 +23,7 @@ assert.deepEqual(sort([], 'ascending'), []);
 let memo, calls = 0, queue;
 const jsx = (type, props) => ({ type, props });
 const modules = {
+  '@/theme/typography': { japaneseMetadataLocale: () => undefined },
   './library-sort-options': sortOptions,
   react: { memo: fn => fn, useCallback: fn => fn, useState: value => [value, () => {}], useMemo: (fn, deps) => { if (!memo || deps.some((value, index) => value !== memo.deps[index])) memo = { deps, value: fn() }; return memo.value; } },
   './album-properties': { AlbumProperties: 'AlbumProperties' },

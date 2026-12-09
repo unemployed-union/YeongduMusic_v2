@@ -58,6 +58,7 @@ const modules = {
   './artwork': { Artwork: 'Artwork' },
   './playback-glyph': { PlaybackGlyph: 'Glyph' },
   './marquee-text': { MarqueeText: 'Marquee' },
+  '@/theme/typography': { japaneseMetadataLocale: () => undefined },
   '@/services/haptics': { playHaptic: () => {} },
   '@/stores/playback': { usePlaybackStore: playback },
   '@/stores/player-background': { usePlayerBackgroundStore: { getState: () => ({ selectArtwork: song => commands.push(['artwork', song.id]) }) } },

@@ -10,7 +10,8 @@ function load(file, mocks = {}, globals = {}) {
   }).outputText;
   new Function('require', 'exports', ...Object.keys(globals), code)(name => {
     if (name === '@/theme/layout') return load('src/theme/layout.ts');
-    if (name === '@/theme/typography') return { androidTextStyle: undefined };
+    if (name === '@/theme/typography') return { androidTextStyle: undefined, japaneseMetadataLocale: () => undefined };
+    if (name === '@/theme/japanese-text') return require('./test-source-loader.cjs').loadSource('src/theme/japanese-text.ts');
     if (name in mocks) return mocks[name];
     throw Error('Unexpected module: ' + name);
   }, exports, ...Object.values(globals));

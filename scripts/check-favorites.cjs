@@ -127,6 +127,7 @@ async function checkUI() {
     '@/theme/liquid-glass': { useLiquidGlass: () => ({ supported: false, enabled: false }) },
     'react-native': { Platform: { OS: 'android' }, useWindowDimensions: () => ({ width: 400, height: 800, fontScale: 1 }), View: 'View', Pressable: 'Button', FlatList: 'List', RefreshControl: 'Refresh', ActivityIndicator: 'Spinner', Alert: { alert: (...args) => alerts.push(args) }, StyleSheet: { create: value => value } },
     '@expo/vector-icons/Ionicons': 'Icon', '@/components/text': { Text: 'Text' }, '@/theme/tokens': { useColors: () => colors },
+    '@/theme/typography': { japaneseMetadataLocale: () => undefined },
     '@/stores/favorites': { useFavoritesStore }, '@/stores/auth': { useAuthStore: select => select({ mode: 'mock', session: null }) },
     '@/stores/favorite-display-preferences': { useFavoriteDisplayPreferences },
     '@/services/haptics': { playHaptic: kind => calls.push(kind) }, '@/features/favorites/rules': rules, '@/features/hidden-music/rules': privacy };

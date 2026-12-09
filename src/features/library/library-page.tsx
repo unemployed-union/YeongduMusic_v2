@@ -20,6 +20,7 @@ import { ListLoading } from '@/components/list-loading';
 import { SongRow } from '@/components/song-row';
 import { playAndOpenPlayer } from '@/features/playback/play-and-open-player';
 import { useColors } from '@/theme/tokens';
+import { japaneseMetadataLocale } from '@/theme/typography';
 import type { Album, Artist, Page, Song } from '@/types/music';
 import type { LibraryResult } from './library-result';
 import { sortLibraryItems, type LibrarySortOrder } from './sort-library';
@@ -134,6 +135,8 @@ export const LibraryPage = memo(function LibraryPage({
           >
             <Artwork item={album} size={cardWidth} radius={albumRadius} />
             <Text
+              musicTitle
+              textLocale={japaneseMetadataLocale(album.artist)}
               numberOfLines={largeText ? 2 : 1}
               style={[
                 styles.albumTitle,
