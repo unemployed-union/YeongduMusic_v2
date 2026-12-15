@@ -3,6 +3,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Artwork } from '@/components/artwork';
 import { ScrollEdgeFade } from '@/components/scroll-edge-fade';
 import { Text } from '@/components/text';
+import { japaneseMetadataLocale } from '@/theme/typography';
 import type { Song } from '@/types/music';
 import { playerScreenStyles as styles } from './player-screen-styles';
 
@@ -38,12 +39,18 @@ export function PlayerQueue({ queue, index, controlColors, onSelect }: Props) {
               <Artwork item={item} size={42} radius={6} />
               <View style={{ flex: 1 }}>
                 <Text
+                  musicTitle
+                  textLocale={japaneseMetadataLocale(item.artist, item.albumArtist, item.album)}
                   numberOfLines={largeText ? 2 : 1}
                   style={[styles.queueTitle, row === index && { color: controlColors.selected }]}
                 >
                   {item.title}
                 </Text>
-                <Text numberOfLines={largeText ? 2 : 1} style={styles.queueArtist}>
+                <Text
+                  numberOfLines={largeText ? 2 : 1}
+                  style={styles.queueArtist}
+                  textLocale={japaneseMetadataLocale(item.albumArtist)}
+                >
                   {item.artist}
                 </Text>
               </View>

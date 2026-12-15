@@ -91,8 +91,9 @@ async function main() {
   console.log('PASS: official equalizer action/package/int extras, active/no-session cases, duplicate launch guard, unsupported platforms and missing-panel sound-settings fallback; existing player session getter validation. Native UI is mocked.');
   // Exercise the actual retry handlers and UI for cached missing results.
   let search = false, result = { data: { kind: 'missing', lines: [], provider: 'lrclib' }, isFetching: false, refetch: () => { retries++; } }, retries = 0;
-  const translation = { enabled: true, shown: false };
+  const translation = { enabled: true, shown: false, preferences: { options: { source: 'en', target: 'ko' } } };
   const panelModules = {
+    '@/theme/typography': { japaneseMetadataLocale: () => undefined },
     react: { memo: fn => fn, useState: () => [search, value => { search = value; }] }, 'react/jsx-runtime': { jsx, jsxs: jsx },
     '@/components/text': { Text: 'Text' },
   'react-native': { ...native, Pressable: 'Pressable', ActivityIndicator: 'Spinner' },

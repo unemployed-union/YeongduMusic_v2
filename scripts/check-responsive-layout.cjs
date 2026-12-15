@@ -36,7 +36,7 @@ assert.equal(layout.libraryGrid(1024, false).columns, 2);
 // geometry must not construct another playback engine or replace the queue.
 const source = fs.readFileSync(path.join(__dirname, '../src/features/playback/player-screen.tsx'), 'utf8');
 const ast = ts.createSourceFile('player.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const modules = {};
+const modules = { '@/theme/typography': { japaneseMetadataLocale: () => undefined } };
 for (const statement of ast.statements) if (ts.isImportDeclaration(statement) && statement.importClause) {
   const clause = statement.importClause, leaf = { __esModule: true };
   if (clause.name) leaf.default = clause.name.text;

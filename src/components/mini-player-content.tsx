@@ -6,6 +6,7 @@ import { Text } from './text';
 import { Artwork } from './artwork';
 import { PlaybackGlyph } from './playback-glyph';
 import { MarqueeText } from './marquee-text';
+import { japaneseMetadataLocale } from '@/theme/typography';
 import { next, togglePlayback } from '@/services/playback/controller';
 import { usePlaybackStore } from '@/stores/playback';
 import { usePlayerBackgroundStore } from '@/stores/player-background';
@@ -84,6 +85,8 @@ export function MiniPlayerContent({
           <View style={styles.text}>
             {embedded ? (
               <Text
+                musicTitle
+                textLocale={japaneseMetadataLocale(song.artist, song.albumArtist, song.album)}
                 numberOfLines={1}
                 maxFontSizeMultiplier={1.4}
                 style={[styles.title, { color: colors.text }]}
@@ -94,12 +97,14 @@ export function MiniPlayerContent({
               <MarqueeText
                 key={song.id + song.title}
                 text={song.title}
+                textLocale={japaneseMetadataLocale(song.artist, song.albumArtist, song.album)}
                 active={active}
                 style={[styles.title, { color: colors.text }]}
               />
             )}
             {!compact && !(embedded && largeText) && (
               <Text
+                textLocale={japaneseMetadataLocale(song.albumArtist)}
                 numberOfLines={1}
                 maxFontSizeMultiplier={embedded ? 1.3 : undefined}
                 style={[

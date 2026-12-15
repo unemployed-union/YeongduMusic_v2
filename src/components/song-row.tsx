@@ -1,5 +1,6 @@
 import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/text';
+import { japaneseMetadataLocale } from '@/theme/typography';
 import { useState } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Artwork } from './artwork';
@@ -76,6 +77,8 @@ export function SongRow({
         <View style={styles.text}>
           <Text
             variant="body"
+            textLocale={japaneseMetadataLocale(song.artist, song.albumArtist, song.album)}
+            musicTitle
             numberOfLines={largeText ? 2 : 1}
             style={[
               styles.title,
@@ -87,6 +90,7 @@ export function SongRow({
           </Text>
           <Text
             variant="footnote"
+            textLocale={japaneseMetadataLocale(song.artist, song.albumArtist, song.album)}
             numberOfLines={largeText ? 2 : 1}
             style={[styles.subtitle, { color: colors.muted }]}
           >

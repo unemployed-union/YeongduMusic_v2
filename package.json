@@ -67,7 +67,7 @@
     "build:android": "node scripts/bump-build-version.cjs && expo run:android --variant release",
     "build:android:device": "pnpm run build:android --device",
     "build:android:local": "pnpm run build:android",
-    "build:apk": "node scripts/bump-build-version.cjs && expo prebuild --platform android --no-install && node scripts/build-android-apk.cjs",
+    "build:apk": "node sgcripts/bump-build-version.cjs && expo prebuild --platform android --no-install && node scripts/build-android-apk.cjs",
     "build:ios": "node scripts/bump-build-version.cjs && expo run:ios --configuration Release",
     "build:ios:device": "pnpm run build:ios --device",
     "prebuild:ios": "npx expo prebuild --platform ios ",

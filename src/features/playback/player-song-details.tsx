@@ -2,6 +2,7 @@ import { Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { MarqueeText } from '@/components/marquee-text';
 import { Text } from '@/components/text';
+import { japaneseMetadataLocale } from '@/theme/typography';
 import { FavoriteButton } from '@/components/favorite-button';
 import { LosslessBadge } from './lossless-badge';
 import type { Song } from '@/types/music';
@@ -23,13 +24,19 @@ export function PlayerSongDetails({ song, artist, highlight, menu, onOpenMenu }:
       <View style={[styles.identity, { marginBottom: 0 }]}>
         <View style={{ flex: 1 }}>
           {largeText ? (
-            <Text numberOfLines={2} style={styles.title}>
+            <Text
+              numberOfLines={2}
+              style={styles.title}
+              musicTitle
+              textLocale={japaneseMetadataLocale(song.artist, song.albumArtist, song.album)}
+            >
               {song.title}
             </Text>
           ) : (
             <MarqueeText
               key={song.id + song.title}
               text={song.title}
+              textLocale={japaneseMetadataLocale(song.artist, song.albumArtist, song.album)}
               style={styles.title}
               fadeEdges
             />
@@ -42,7 +49,11 @@ export function PlayerSongDetails({ song, artist, highlight, menu, onOpenMenu }:
             onPress={() => onOpenMenu('details')}
             style={[styles.artistButton, ios && { marginTop: 1 }]}
           >
-            <Text numberOfLines={largeText ? 2 : 1} style={styles.artist}>
+            <Text
+              numberOfLines={largeText ? 2 : 1}
+              style={styles.artist}
+              textLocale={japaneseMetadataLocale(song.albumArtist)}
+            >
               {artist}
             </Text>
           </Pressable>

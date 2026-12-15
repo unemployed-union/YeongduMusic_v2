@@ -103,6 +103,7 @@ async function checkUI() {
   const usePlaybackStore = selector => selector(paused);
   usePlaybackStore.getState = () => paused;
   const playerModules = { ...ui,
+    '@/theme/typography': { japaneseMetadataLocale: () => undefined },
     'expo-blur': { BlurView: 'Blur' }, 'expo-router': { router: { push: route => opening.push(['navigate', route]) } },
     'react-native-reanimated': { __esModule: true, default: { View: 'AnimatedView' }, FadeInDown: { duration: () => ({}) }, useReducedMotion: () => false },
     'react-native-gesture-handler': { Gesture: { Pan: () => gesture }, GestureDetector: 'Gesture' },
