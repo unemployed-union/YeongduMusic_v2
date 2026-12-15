@@ -142,15 +142,18 @@ function hooks() {
 const colors = { background: '#ffffff', text: '#111111', muted: '#777777', tint: '#bb2255' };
 const uiMocks = { 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, '@/components/text': { Text: 'Text' },
   '@expo/vector-icons/Ionicons': { __esModule: true, default: 'Icon' }, '@/theme/tokens': { useColors: () => colors, useAppColorScheme: () => 'light' } };
-function headerModule(h) {
+function headerModule(h, runtime) {
   let previous = null, reaction; const changes = [];
+  let nativeOffset;
   const run = () => { if (!reaction) return; const next = reaction.prepare(); reaction.react(next, previous); previous = next; };
-  return { changes, module: load('src/features/library/use-album-header.ts', { react: h.react,
+  return { changes, setNativeOffset: y => nativeOffset.set(y), module: load('src/features/library/use-album-header.ts', { react: h.react, 'react-native': runtime,
     'react-native-worklets': { scheduleOnRN: (fn, value) => { changes.push(value); fn(value); } },
     'react-native-reanimated': {
       useSharedValue: initial => h.react.useRef({ value: initial, get() { return this.value; }, set(value) { this.value = value; run(); } }).current,
       useAnimatedReaction: (prepare, react) => { reaction = { prepare, react }; run(); },
-      useAnimatedStyle: fn => ({ get opacity() { return fn().opacity; } }),
+      useAnimatedRef: () => h.react.useRef(() => {}).current,
+      useScrollOffset: (ref, offset) => { if (ref) nativeOffset = offset; },
+      useAnimatedStyle: fn => ({ get opacity() { return fn().opacity; }, get transform() { return fn().transform; } }),
     },
   }) };
 }
@@ -227,14 +230,16 @@ async function checkAlbumColors() {
   await prepare(undefined); hidden = true; await prepare('file:///a'); hidden = false; enabledPreference = false; await prepare('file:///a'); assert.equal(reads, 0);
   enabledPreference = true; await prepare('file:///a'); assert.equal(reads, 1, 'Touch prewarming respects artwork visibility and album-color preferences');
 }
-function checkAlbumScreen(store) {
+function checkAlbumScreen(store, platform) {
   const h = hooks(); let hidden = false, enabled, colorsReady = true;
   const played = [];
   const albumHelpers = load('src/features/library/album-library.ts'), params = { id: 'album', title: 'Album', artist: 'Artist' };
-  const header = headerModule(h);
+  const runtime = { ...native, Platform: { OS: platform } };
+  const header = headerModule(h, runtime);
+  const isIOS = platform === 'ios';
   store.setState({ ready: true, loadError: false, preferences: { artistPhotos: true, albumColors: true } });
   const songs = [{ id: 'one', artworkUrl: 'file:///cover' }];
-  const Screen = load('src/app/(tabs)/(library)/album/[id].tsx', { ...uiMocks, react: h.react,
+  const Screen = load('src/app/(tabs)/(library)/album/[id].tsx', { ...uiMocks, react: h.react, 'react-native': runtime,
     'expo-router': { Stack: { Screen: 'StackScreen' }, useIsFocused: () => true, useLocalSearchParams: () => params },
     '@/features/library/album-library': albumHelpers,
     '@/features/library/album-disc-layout': load('src/features/library/album-disc-layout.ts'),
@@ -251,11 +256,14 @@ function checkAlbumScreen(store) {
     '@/features/library/use-album-header': header.module,
   }).default;
   const render = () => h.render(Screen);
-  let tree = render(), list = nodes(tree).find(node => node.type === 'List');
+  const findList = tree => nodes(tree).find(node => node.type === 'List');
+  let tree = render(), list = findList(tree);
+  assert.equal(typeof list.props.ref, isIOS ? 'function' : 'undefined');
+  assert.equal(typeof list.props.onScroll, isIOS ? 'undefined' : 'function', 'The iOS scroll edge observer can compose the list callback');
   const renderSong = list.props.renderItem;
   assert.equal(list.props.initialNumToRender, 6, 'Album entry limits the initial native row mount');
   assert.equal(list.props.maxToRenderPerBatch, 6);
-  assert.equal(nodes(render()).find(node => node.type === 'List').props.renderItem, renderSong, 'Album layout changes retain the row renderer');
+  assert.equal(findList(render()).props.renderItem, renderSong, 'Album layout changes retain the row renderer');
   const hasBackdrop = tree => nodes(tree).some(node => node.type === 'Gradient' && node.props.start);
   assert(enabled); assert(hasBackdrop(tree));
   colorsReady = false; tree = render(); assert(!hasBackdrop(tree));
@@ -268,9 +276,19 @@ function checkAlbumScreen(store) {
   assert.equal(list.props.scrollIndicatorInsets.top, 96);
   const hero = nodes(list.props.ListHeaderComponent).find(node => node.props?.onLayout);
   assert.equal(style(hero.props.style).paddingTop, 123, 'The artwork starts below the measured transparent native header');
-  hero.props.onLayout({ nativeEvent: { layout: { height: 520 } } }); tree = render(); list = nodes(tree).find(node => node.type === 'List');
-  const gradientOpacity = tree => style(nodes(tree).find(node => node.type === 'AnimatedView').props.style).opacity;
-  const scroll = offset => { list.props.onScroll({ nativeEvent: { contentOffset: { y: offset }, contentInset: { top: 0 } } }); tree = render(); list = nodes(tree).find(node => node.type === 'List'); };
+  hero.props.onLayout({ nativeEvent: { layout: { height: 520 } } }); tree = render(); list = findList(tree);
+  const animatedViews = tree => nodes(tree).filter(node => node.type === 'AnimatedView');
+  const gradientOpacity = tree => style(animatedViews(tree).at(-1).props.style).opacity;
+  const scroll = offset => {
+    if (isIOS) {
+      header.setNativeOffset(offset);
+    } else {
+      list.props.onScroll({ nativeEvent: { contentOffset: { y: offset }, contentInset: { top: 0 } } });
+    }
+    tree = render();
+    list = findList(tree);
+  };
+  const backdropStyle = () => style(animatedViews(tree)[0].props.style);
   assert.equal(gradientOpacity(tree), 0, 'Top of album has no separate header background');
   assert.equal(nodes(tree).find(node => node.type === 'StackScreen').props.options.headerTintColor, '#FFFFFF');
   assert.equal(nodes(tree).find(node => node.type === 'StatusBar').props.style, 'light');
@@ -281,6 +299,23 @@ function checkAlbumScreen(store) {
   assert.equal(nodes(tree).find(node => node.type === 'StatusBar').props.style, 'dark', 'A light theme keeps dark status icons over the list gradient');
   const updates = header.changes.length; scroll(460); scroll(470); assert.equal(header.changes.length, updates, 'Scrolling only updates React when the header color boundary is crossed');
   scroll(-60); assert.equal(gradientOpacity(tree), 0, 'Return to top and pull-to-refresh restore full transparency');
+  if (isIOS) {
+    assert.equal(backdropStyle().transformOrigin, 'top center');
+    assert.equal(backdropStyle().transform[0].scaleY, 580 / 520, 'The backdrop covers the full displaced hero');
+    scroll(-30);
+    assert.equal(backdropStyle().transform[0].scaleY, 550 / 520, 'Stretch stays proportional as the native offset returns to zero');
+    scroll(0);
+    assert.equal(backdropStyle().transform[0].scaleY, 1, 'Native bounce returns the backdrop to its resting size');
+    scroll(-75);
+    params.id = 'other-album';
+    tree = render();
+    list = findList(tree);
+    assert.equal(backdropStyle().transform[0].scaleY, 1, 'A new album starts without the previous stretch');
+    scroll(100);
+    assert.equal(backdropStyle().transform[0].scaleY, 1, 'Positive scroll offsets do not stretch the backdrop');
+  } else {
+    assert.equal(animatedViews(tree).length, 1, 'Android keeps the static album backdrop');
+  }
   assert(nodes(list.props.ListHeaderComponent).some(node => node.type === 'Artwork'), 'Artwork scrolls in the same virtualized list');
   assert.equal(style(list.props.renderItem({ item: list.props.data[0], index: 0 }).props.style).backgroundColor, colors.background, 'Full-width song surface covers the fixed gradient');
   assert.equal(list.props.ListFooterComponent.props.style.backgroundColor, colors.background, 'Short albums and bottom spacing never expose the hero behind the list');
@@ -291,7 +326,7 @@ function checkAlbumScreen(store) {
   assert.deepEqual(editor.props.songs, songs, 'Album image editing targets only the current album songs');
   editor.props.onClose(); assert(!nodes(render()).some(node => node.type === 'AlbumArtworkEditor'));
   songs.push({ id: 'two', artworkUrl: 'file:///selected-cover', artworkOriginal: { artworkUrl: 'file:///old' } });
-  list = nodes(render()).find(node => node.type === 'List');
+  list = findList(render());
   assert.equal(nodes(list.props.ListHeaderComponent).find(node => node.type === 'Artwork').props.item.artworkUrl, 'file:///selected-cover', 'A chosen cover takes priority over earlier original artwork');
   songs.pop();
   hidden = true; assert(!hasBackdrop(render())); assert.equal(enabled, false);
@@ -299,14 +334,14 @@ function checkAlbumScreen(store) {
   store.setState({ preferences: { artistPhotos: true, albumColors: true } }); songs[0].artworkUrl = undefined; assert(!hasBackdrop(render()));
   songs[0].artist = 'One'; songs.push({ id: 'two', artist: 'Two' });
   params.id = albumHelpers.albumId({ album: 'Album' }, true);
-  list = nodes(render()).find(node => node.type === 'List');
+  list = findList(render());
   assert(nodes(list.props.ListHeaderComponent).some(node => node.type === 'Text' && node.props.children === '여러 아티스트'), 'Merged album headers describe all the artists, including entry from the player');
   songs.splice(0, songs.length,
     { id: 'disc-1-track-1', discNumber: 1, trackNumber: 1 },
     { id: 'disc-1-track-3', discNumber: 1, trackNumber: 3 },
     { id: 'disc-2-track-1', discNumber: 2, trackNumber: 1 },
   );
-  list = nodes(render()).find(node => node.type === 'List');
+  list = findList(render());
   const headings = list.props.data.map((item) => nodes(list.props.renderItem({ item })).find(node => node.props?.accessibilityRole === 'header')).filter(Boolean);
   assert.deepEqual(headings.map(node => node.props.children), [['DISC ', 1], ['DISC ', 2]], 'Disk headings appear once per disk');
   const secondDisc = list.props.renderItem({ item: list.props.data[2] });
@@ -330,6 +365,6 @@ function checkAlbumEditor() {
   nodes(tree).find(node => node.type === 'Editor').props.onBusyChange(false); tree = render(); tree.props.onClose(); assert.equal(closed, 1);
 }
 (async () => {
-  const service = await checkPhotos(); const store = await checkPreferences(); await checkPhotoLifecycle(service); await checkAlbumColors(); checkAlbumScreen(store); checkAlbumEditor();
+  const service = await checkPhotos(); const store = await checkPreferences(); await checkPhotoLifecycle(service); await checkAlbumColors(); checkAlbumScreen(store, 'ios'); checkAlbumScreen(store, 'android'); checkAlbumEditor();
   console.log('PASS: artist identity/alias/ambiguity checks, Wikidata and Commons image/credit parsing, safe origins, caching, cancellation, retry backoff, persistent independent native/web options and failed writes, photo focus/disable/late responses, palette fallback/cancellation, scrollable album hero and opaque list/footer. Network, native palette and rendering are mocked.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
