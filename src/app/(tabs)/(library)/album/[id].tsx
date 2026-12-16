@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -100,8 +101,23 @@ export default function AlbumScreen() {
   const appearanceReady = detail.ready && colorsReady;
   const artworkSize = Math.max(100, Math.min(width - 100, 292));
   const [heroHeight, setHeroHeight] = useState(artworkSize + 170 + headerHeight);
-  const header = useAlbumHeader(album.id, heroHeight, headerHeight);
-  const lightHeader = appearanceReady && decorated && songs.length > 0 && !header.overSongs;
+  const { listRef, onScroll, gradientStyle, backdropStyle, overSongs } = useAlbumHeader(
+    album.id,
+    heroHeight,
+    headerHeight,
+  );
+  const backdrop = appearanceReady && decorated && songs.length > 0 && (
+    <LinearGradient
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      colors={albumColors}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={[styles.backdrop, { height: heroHeight }]}
+    />
+  );
+  const lightHeader = appearanceReady && decorated && songs.length > 0 && !overSongs;
   const [starting, setStarting] = useState(false);
   const [playError, setPlayError] = useState<string | null>(null);
   const [editingArtwork, setEditingArtwork] = useState(false);
@@ -154,17 +170,14 @@ export default function AlbumScreen() {
       {focused && (
         <StatusBar style={lightHeader || scheme === 'dark' ? 'light' : 'dark'} animated />
       )}
-      {appearanceReady && decorated && songs.length > 0 && (
-        <LinearGradient
+      {Platform.OS === 'ios' && backdrop ? (
+        <Animated.View
           pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          colors={albumColors}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.backdrop, { height: heroHeight }]}
-        />
-      )}
+          style={[styles.backdrop, styles.stretchOrigin, { height: heroHeight }, backdropStyle]}
+        >
+          {backdrop}
+        </Animated.View>
+      ) : backdrop}
       <AsyncState
         loading={query.isPending || !appearanceReady}
         error={query.isError && !query.data ? query.error.message : null}
@@ -173,6 +186,7 @@ export default function AlbumScreen() {
         <TabScrollEdgeFade topEnabled={false}>
           <FlatList
             key={`${album.id}-${columns}`}
+            ref={listRef}
             data={discLayout.rows}
             keyExtractor={(row) => row.key}
             contentContainerStyle={styles.list}
@@ -180,7 +194,7 @@ export default function AlbumScreen() {
             contentInsetAdjustmentBehavior="never"
             automaticallyAdjustContentInsets={false}
             scrollIndicatorInsets={{ top: headerHeight }}
-            onScroll={header.onScroll}
+            onScroll={onScroll}
             scrollEventThrottle={16}
             refreshControl={
               <RefreshControl
@@ -329,7 +343,7 @@ export default function AlbumScreen() {
         pointerEvents="none"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={[styles.headerGradient, { height: headerHeight + 28 }, header.gradientStyle]}
+        style={[styles.headerGradient, { height: headerHeight + 28 }, gradientStyle]}
       >
         <LinearGradient
           colors={[colors.background, colors.background, colors.background + '00']}
@@ -360,6 +374,7 @@ const styles = StyleSheet.create({
   },
   screen: { flex: 1 },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0 },
+  stretchOrigin: { transformOrigin: 'top center' },
   headerGradient: { position: 'absolute', top: 0, left: 0, right: 0 },
   empty: { padding: 30, textAlign: 'center' },
   list: { flexGrow: 1 },
