@@ -236,6 +236,7 @@ export default function AlbumScreen() {
                         {album.title}
                       </Text>
                       <Text
+                        musicMetadata
                         style={[
                           styles.artist,
                           wide && { textAlign: 'left' },

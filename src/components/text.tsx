@@ -20,6 +20,7 @@ export type AppTextProps = TextProps & {
   variant?: TextProps['dynamicTypeRamp'];
   textLocale?: string;
   musicTitle?: boolean;
+  musicMetadata?: boolean;
 };
 
 const textRoles: Record<string, TextStyle> = {
@@ -51,12 +52,12 @@ function plainText(children: ReactNode): string {
   return '';
 }
 
-function androidTextSections(children: ReactNode, locale?: string) {
+function androidTextSections(children: ReactNode, locale: string | undefined, musicMetadata: boolean) {
   const sections: ({ runs: readonly TextRun[] } | { node: ReactNode })[] = [];
   let text = '';
   function flush() {
     if (text) {
-      const runs = getTextRuns(text, locale);
+      const runs = getTextRuns(text, locale, musicMetadata);
       sections.push(runs.length ? { runs } : { node: text });
       text = '';
     }
@@ -77,7 +78,7 @@ function androidTextSections(children: ReactNode, locale?: string) {
 export const Text = forwardRef<TextInstance, AppTextProps>(function Text(
   {
     children, style, accessibilityLabel, numberOfLines, variant, dynamicTypeRamp,
-    textLocale, musicTitle = false, ...props
+    textLocale, musicTitle = false, musicMetadata = false, ...props
   },
   ref,
 ) {
@@ -97,8 +98,8 @@ export const Text = forwardRef<TextInstance, AppTextProps>(function Text(
     [accessibilityLabel, children],
   );
   const sections = useMemo(
-    () => androidTextStyle ? androidTextSections(content, textLocale) : [],
-    [content, textLocale],
+    () => androidTextStyle ? androidTextSections(content, textLocale, musicTitle || musicMetadata) : [],
+    [content, textLocale, musicTitle, musicMetadata],
   );
   let renderedContent = content;
   let resolvedStyle = style;
@@ -111,7 +112,7 @@ export const Text = forwardRef<TextInstance, AppTextProps>(function Text(
     if (sections.some((section) => 'runs' in section)) {
       const callerStyle = StyleSheet.flatten(style);
       if (!callerStyle?.fontFamily) {
-        const japaneseStyle = androidJapaneseTextStyle(callerStyle?.fontWeight, musicTitle);
+        const japaneseStyle = androidJapaneseTextStyle(callerStyle, musicTitle);
         const hasJapanese = sections.some(
           (section) => 'runs' in section && section.runs.some((run) => run.font === 'japanese'),
         );

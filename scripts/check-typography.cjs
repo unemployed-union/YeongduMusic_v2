@@ -92,6 +92,10 @@ for (const [face, weight] of Object.entries(faces)) {
   for (const character of 'あいうえおアイウエオｶﾀｶﾅ東京日本語髙橋渡邊辻・、。') {
     assert(font.glyph(character), face + ' needs the Japanese glyph ' + character);
   }
+  for (const character of 'あアイゃ夜駆残酷天使群青米津玄師') {
+    assert(font.glyph(character), face + ' needs the Japanese glyph ' + character);
+    assert.equal(font.width(character), font.units, face + ' uses a full-em advance for ' + character);
+  }
 }
 assert.equal(fontConfig.ios?.fonts?.length ?? 0, 0, 'Do not embed custom fonts on iOS');
 assert.equal(fontConfig.fonts?.length ?? 0, 0, 'Do not embed shared custom fonts on iOS');
@@ -132,6 +136,15 @@ for (const globals of [{}, { Intl: undefined }]) {
     assert.equal(runs.map(run => run.text).join(''), text);
     assert.equal(getTextRuns(text, locale), runs, 'Reuse analysis of the same text and locale');
   }
+  assert.deepEqual(getTextRuns('群青', undefined, true), [japanese('群青')]);
+  assert.deepEqual(getTextRuns('群青 / アイドル', undefined, true), [
+    japanese('群青'), base(' / '), japanese('アイドル'),
+  ]);
+  assert.deepEqual(getTextRuns('米津玄師 · 이 기기 음악', undefined, true), [
+    japanese('米津玄師'), base(' · 이 기기 음악'),
+  ]);
+  assert.deepEqual(getTextRuns('한국어 (韓國)', undefined, true), []);
+  assert.deepEqual(getTextRuns('繁體中文', 'zh-Hant', true), []);
 }
 
 for (const os of ['android', 'ios', 'web']) {
@@ -176,23 +189,40 @@ for (const os of ['android', 'ios', 'web']) {
     assert.equal(mediaStyle.fontWeight, os === 'android' ? 'normal' : weight);
     assert.equal(mediaStyle.fontSize, 30);
     assert.equal(mediaStyle.lineHeight, 40);
-    assert.equal(mediaStyle.letterSpacing, -0.5);
+    assert.equal(mediaStyle.letterSpacing, os === 'android' ? -0.8 : -0.5);
   }
-  const mixed = Text({ children: ['First Love / 宇多田', 'ヒカル', ' ❤️'], numberOfLines: 1, ellipsizeMode: 'tail', allowFontScaling: true });
-  assert.equal(mixed.props.accessibilityLabel, 'First Love / 宇多田ヒカル ❤️');
+  const kana = Text({ children: '夜に駆ける' });
+  assert.equal(flatten(kana.props.style).letterSpacing, os === 'android' ? -0.3 : undefined);
+  const mixedTitle = Text({ children: '夜に駆ける', musicTitle: true });
+  const hanTitle = Text({ children: '群青', musicTitle: true });
+  const hanArtist = Text({ children: '米津玄師', musicMetadata: true });
+  assert.deepEqual(flatten(hanTitle.props.style), flatten(mixedTitle.props.style));
+  assert.equal(flatten(hanTitle.props.style).fontFamily, os === 'android' ? 'ZenKakuGothicNew-Medium' : undefined);
+  assert.deepEqual(flatten(hanArtist.props.style), flatten(kana.props.style));
+  const mixed = Text({
+    children: ['First Love / 宇多田', 'ヒカル', ' (한국어) ❤️'],
+    style: { letterSpacing: -0.5 },
+    numberOfLines: 1,
+    ellipsizeMode: 'tail',
+    allowFontScaling: true,
+  });
+  assert.equal(mixed.props.accessibilityLabel, 'First Love / 宇多田ヒカル (한국어) ❤️');
   assert.equal(mixed.props.numberOfLines, 1);
   assert.equal(mixed.props.ellipsizeMode, 'tail');
   assert.equal(mixed.props.allowFontScaling, true);
+  assert.equal(flatten(mixed.props.style).letterSpacing, -0.5);
   if (os === 'android') {
-    const [english, japanese, space, emoji] = mixed.props.children;
+    const [english, japanese, korean, emoji] = mixed.props.children;
     assert.equal(english, 'First Love / ');
-    assert.equal(space, ' ');
+    assert.equal(korean, ' (한국어) ');
     assert.equal(japanese.props.children, '宇多田ヒカル');
     assert.equal(japanese.props.style.fontFamily, 'ZenKakuGothicNew-Regular');
+    assert.equal(japanese.props.style.letterSpacing, -0.8);
     assert.equal(emoji.props.children, '❤️');
     assert.equal(emoji.props.style.fontFamily, 'sans-serif');
+    assert.equal(emoji.props.style.letterSpacing, undefined);
   } else {
-    assert.deepEqual(mixed.props.children, ['First Love / 宇多田', 'ヒカル', ' ❤️']);
+    assert.deepEqual(mixed.props.children, ['First Love / 宇多田', 'ヒカル', ' (한국어) ❤️']);
   }
 
   const { TextInput } = loadSource('src/components/text-input.tsx', {

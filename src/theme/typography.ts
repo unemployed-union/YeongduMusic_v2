@@ -17,9 +17,9 @@ export const androidEmojiStyle = {
   fontStyle: 'normal',
 } satisfies TextStyle;
 
-// Keep the caller's metrics and use Android's shared baseline for inline runs.
-// These overrides can be tuned after comparing the same content on Android and iOS.
-const japaneseGlyphMetrics: Pick<TextStyle, 'fontSize' | 'letterSpacing'> = {};
+const japaneseLetterSpacingOffset = -0.3;
+
+// Use Android's shared baseline and keep the caller's paragraph metrics.
 export const androidJapaneseParagraphStyle: Pick<
   TextStyle,
   'lineHeight' | 'includeFontPadding' | 'textAlignVertical'
@@ -31,9 +31,10 @@ const bold = 'ZenKakuGothicNew-Bold';
 const black = 'ZenKakuGothicNew-Black';
 
 export function androidJapaneseTextStyle(
-  weight: TextStyle['fontWeight'],
+  style: TextStyle | null | undefined,
   title: boolean,
 ): TextStyle {
+  const weight = style?.fontWeight;
   const numericWeight = weight === 'bold' ? 700 : Number(weight === 'normal' ? 400 : weight ?? 400);
   let fontFamily = regular;
   if (numericWeight >= 800) {
@@ -44,6 +45,11 @@ export function androidJapaneseTextStyle(
     fontFamily = medium;
   }
   // expo-font bundles each face as an asset. "normal" selects that exact file, even on API 24–27.
-  return { ...japaneseGlyphMetrics, fontFamily, fontWeight: 'normal', fontStyle: 'normal' };
+  return {
+    fontFamily,
+    fontWeight: 'normal',
+    fontStyle: 'normal',
+    letterSpacing: (style?.letterSpacing ?? 0) + japaneseLetterSpacingOffset,
+  };
 }
 

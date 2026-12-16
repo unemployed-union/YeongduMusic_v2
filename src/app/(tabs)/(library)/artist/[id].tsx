@@ -84,7 +84,9 @@ export default function ArtistScreen() {
                     name={artist.name}
                     enabled={detail.ready && !detail.loadError && detail.preferences.artistPhotos}
                   />
-                  <Text style={[styles.title, { color: colors.text }]}>{artist.name}</Text>
+                  <Text musicMetadata style={[styles.title, { color: colors.text }]}>
+                    {artist.name}
+                  </Text>
                   <Text style={[styles.count, { color: colors.muted }]}>
                     {query.data?.total ?? 0}곡
                   </Text>

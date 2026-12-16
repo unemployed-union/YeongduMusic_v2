@@ -147,6 +147,7 @@ export const LibraryPage = memo(function LibraryPage({
               {album.title}
             </Text>
             <Text
+              musicMetadata
               numberOfLines={largeText ? 2 : 1}
               style={[styles.albumArtist, { color: colors.muted }]}
             >
@@ -184,6 +185,7 @@ export const LibraryPage = memo(function LibraryPage({
           </View>
           <Text
             variant="body"
+            musicMetadata
             numberOfLines={largeText ? 2 : 1}
             style={[styles.artistName, ios && { fontWeight: '400' }, { color: colors.text }]}
           >

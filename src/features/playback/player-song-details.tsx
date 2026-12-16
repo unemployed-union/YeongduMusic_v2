@@ -52,6 +52,7 @@ export function PlayerSongDetails({ song, artist, highlight, menu, onOpenMenu }:
             <Text
               numberOfLines={largeText ? 2 : 1}
               style={styles.artist}
+              musicMetadata
               textLocale={japaneseMetadataLocale(song.albumArtist)}
             >
               {artist}

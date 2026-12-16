@@ -87,7 +87,9 @@ export function ServerPlaylists() {
                 }
                 style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 18 }}
               >
-                <Text style={{ color: colors.text, fontWeight: '600' }}>{playlist.name}</Text>
+                <Text musicMetadata style={{ color: colors.text, fontWeight: '600' }}>
+                  {playlist.name}
+                </Text>
                 <Text style={{ color: colors.muted, marginTop: 4 }}>서버 목록 · 읽기 전용</Text>
               </Pressable>
             ))}
@@ -198,6 +200,7 @@ export function ServerPlaylistScreen() {
       <View style={{ padding: 20, gap: 12 }}>
         <Text
           accessibilityRole="header"
+          musicMetadata
           style={{ color: colors.text, fontSize: 24, fontWeight: '700' }}
         >
           {playlist.name}

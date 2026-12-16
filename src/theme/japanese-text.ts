@@ -23,14 +23,21 @@ export function hasJapaneseContext(fields: readonly (string | undefined)[]): boo
   );
 }
 
-export function getTextRuns(text: string, locale?: string): readonly TextRun[] {
-  if (!kana.test(text) && !han.test(text) && !cjkPunctuation.test(text) && !emoji.test(text)) {
+export function getTextRuns(
+  text: string,
+  locale?: string,
+  musicMetadata = false,
+): readonly TextRun[] {
+  const hasHan = han.test(text);
+  if (!hasHan && !kana.test(text) && !cjkPunctuation.test(text) && !emoji.test(text)) {
     return [];
   }
 
-  // With Hangul in the label, use local kana evidence to keep unrelated Hanja in Pretendard.
-  const japaneseContext = /^ja(?:-|$)/i.test(locale ?? '') && !hangul.test(text);
-  const key = (japaneseContext ? 'ja:' : ':') + text;
+  const japaneseLocale = /^ja(?:-|$)/i.test(locale ?? '');
+  // Give untagged music names a consistent typeface without assigning them a language.
+  const useZenForHan = japaneseLocale || (musicMetadata && !locale && hasHan);
+  const context = musicMetadata ? 'music:' : 'ja:';
+  const key = (useZenForHan ? context : ':') + text;
   const cached = cache.get(key);
   if (cached) {
     return cached;
@@ -49,29 +56,38 @@ export function getTextRuns(text: string, locale?: string): readonly TextRun[] {
     }
   }
 
-  let cjk = '';
-  let hasKana = false;
-  function flushCjk() {
-    append(cjk, hasKana || japaneseContext ? 'japanese' : 'base');
-    cjk = '';
-    hasKana = false;
-  }
-
-  for (const cluster of graphemeSegments(text, true)) {
-    const isEmoji = emoji.test(cluster) && !textPresentation.test(cluster);
-    const isKana = kana.test(cluster);
-    if (!isEmoji && (isKana || han.test(cluster) || cjkPunctuation.test(cluster))) {
-      cjk += cluster;
-      hasKana ||= isKana;
-      if (cjkSentenceEnd.test(cluster)) {
-        flushCjk();
-      }
-    } else {
-      flushCjk();
-      append(cluster, isEmoji ? 'emoji' : 'base');
+  // Song rows separate artist and album with this delimiter. Check Hangul per field.
+  const metadataSeparator = ' · ';
+  const fields = musicMetadata && useZenForHan ? text.split(metadataSeparator) : [text];
+  for (const [index, field] of fields.entries()) {
+    if (index > 0) {
+      append(metadataSeparator, 'base');
     }
+    const useZenForFieldHan = useZenForHan && !hangul.test(field);
+    let cjk = '';
+    let hasKana = false;
+    function flushCjk() {
+      append(cjk, hasKana || useZenForFieldHan ? 'japanese' : 'base');
+      cjk = '';
+      hasKana = false;
+    }
+
+    for (const cluster of graphemeSegments(field, true)) {
+      const isEmoji = emoji.test(cluster) && !textPresentation.test(cluster);
+      const isKana = kana.test(cluster);
+      if (!isEmoji && (isKana || han.test(cluster) || cjkPunctuation.test(cluster))) {
+        cjk += cluster;
+        hasKana ||= isKana;
+        if (cjkSentenceEnd.test(cluster)) {
+          flushCjk();
+        }
+      } else {
+        flushCjk();
+        append(cluster, isEmoji ? 'emoji' : 'base');
+      }
+    }
+    flushCjk();
   }
-  flushCjk();
 
   // Leave plain text in the original React Native Text path.
   const result = runs.some((run) => run.font !== 'base') ? runs : [];

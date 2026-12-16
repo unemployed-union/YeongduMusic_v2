@@ -120,7 +120,7 @@ export default function PlaylistsScreen() {
                   >
                     <Ionicons name="musical-notes" size={28} color={colors.tint} />
                   </View>
-                  <Text numberOfLines={2} style={[styles.name, { color: colors.text }]}>
+                  <Text musicMetadata numberOfLines={2} style={[styles.name, { color: colors.text }]}>
                     {item.name}
                   </Text>
                   <Ionicons name="chevron-forward" size={20} color={colors.muted} />

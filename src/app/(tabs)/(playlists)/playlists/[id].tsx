@@ -81,7 +81,9 @@ export default function PlaylistScreen() {
                 <View style={[styles.cover, { backgroundColor: colors.surface }]}>
                   <Ionicons name="musical-notes" size={48} color={colors.tint} />
                 </View>
-                <Text style={[styles.title, { color: colors.text }]}>{preset.name}</Text>
+                <Text musicMetadata style={[styles.title, { color: colors.text }]}>
+                  {preset.name}
+                </Text>
                 <Text style={[styles.note, { color: colors.muted }]}>
                   재생 가능한 {songs.length}곡
                 </Text>
@@ -190,12 +192,14 @@ export default function PlaylistScreen() {
                   <Artwork item={item} size={44} radius={7} />
                   <View style={styles.fill}>
                     <Text
+                      musicMetadata
                       numberOfLines={1}
                       style={{ color: colors.text, fontWeight: '600', fontSize: 16 }}
                     >
                       {item.title}
                     </Text>
                     <Text
+                      musicMetadata
                       numberOfLines={1}
                       style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}
                     >

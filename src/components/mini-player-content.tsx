@@ -104,6 +104,7 @@ export function MiniPlayerContent({
             )}
             {!compact && !(embedded && largeText) && (
               <Text
+                musicMetadata
                 textLocale={japaneseMetadataLocale(song.albumArtist)}
                 numberOfLines={1}
                 maxFontSizeMultiplier={embedded ? 1.3 : undefined}

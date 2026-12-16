@@ -49,6 +49,7 @@ export function PlayerQueue({ queue, index, controlColors, onSelect }: Props) {
                 <Text
                   numberOfLines={largeText ? 2 : 1}
                   style={styles.queueArtist}
+                  musicMetadata
                   textLocale={japaneseMetadataLocale(item.albumArtist)}
                 >
                   {item.artist}

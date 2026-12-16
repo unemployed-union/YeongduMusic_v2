@@ -90,6 +90,7 @@ export function SongRow({
           </Text>
           <Text
             variant="footnote"
+            musicMetadata
             textLocale={japaneseMetadataLocale(song.artist, song.albumArtist, song.album)}
             numberOfLines={largeText ? 2 : 1}
             style={[styles.subtitle, { color: colors.muted }]}
