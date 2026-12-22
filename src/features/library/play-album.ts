@@ -6,5 +6,5 @@ export async function playAlbum(songs: Song[], index = 0): Promise<void> {
   if (!songs.length) {
     throw new Error('재생할 곡이 없습니다.');
   }
-  await playQueue(songs, index);
+  await playQueue(songs, index, true);
 }

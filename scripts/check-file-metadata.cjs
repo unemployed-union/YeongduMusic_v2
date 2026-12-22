@@ -66,7 +66,8 @@ async function main() {
   const legacy = Buffer.alloc(128); legacy.write('TAG'); legacy.write('Old title', 3); legacy.write('Comment', 97); legacy[127] = 13;
   const updatedLegacy = render(Buffer.concat([audio, legacy]), 'mp3'); assert.equal(updatedLegacy.at(-1), 13); assert(updatedLegacy.subarray(-128).includes(Buffer.from('Comment')));
   const originalFlac = flac(), editedFlac = render(originalFlac, 'flac'), parsedFlac = await readTags(editedFlac);
-  assert.deepEqual(parsedFlac.fields, { ...fields, duration: 2 }); assert.deepEqual(Buffer.from(parsedFlac.picture.bytes), image);
+  assert.deepEqual(parsedFlac.fields, { ...fields, duration: 2, loudness: { track: -15 } });
+  assert.deepEqual(Buffer.from(parsedFlac.picture.bytes), image);
   assert(editedFlac.includes(Buffer.from('REPLAYGAIN_TRACK_GAIN=-3 dB'))); assert(editedFlac.includes(Buffer.from('LYRICS=가사')));
   assert.deepEqual(editedFlac.subarray(-audio.length), audio); assert.deepEqual(editedFlac.subarray(8, 42), originalFlac.subarray(8, 42));
   for (const [version, footer, extended] of [[3, false, false], [4, false, false], [3, false, true], [4, true, true]]) {
@@ -89,7 +90,8 @@ async function main() {
   assert.deepEqual(newFlac.subarray(-audio.length), audio); assert.deepEqual(newFlac.subarray(8, 42), originalFlac.subarray(8, 42));
   assert(newFlac.includes(Buffer.from('REPLAYGAIN_TRACK_GAIN=-3 dB'))); assert(newFlac.includes(Buffer.from('LYRICS=가사')));
   assert.deepEqual(render(newFlac, 'flac', null, cover), newFlac);
-  assert.deepEqual((await readTags(render(originalFlac, 'flac', fields, cover))).fields, { ...fields, duration: 2 });
+  assert.deepEqual((await readTags(render(originalFlac, 'flac', fields, cover))).fields,
+    { ...fields, duration: 2, loudness: { track: -15 } });
   for (const invalid of [{ ...cover, width: 0 }, { ...cover, bytes: new Uint8Array(0) }, { ...cover, mime: 'image/svg+xml' }]) assert.throws(() => render(mp3(), 'mp3', null, invalid));
   for (const format of ['mp3', 'flac']) assert.throws(() => render(Buffer.from('not audio'), format));
   const unsupported = mp3(); unsupported[3] = 2; assert.throws(() => render(unsupported, 'mp3'));

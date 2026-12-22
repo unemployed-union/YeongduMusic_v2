@@ -3,6 +3,7 @@ import * as SQLite from 'expo-sqlite';
 import * as FileSystem from 'expo-file-system/legacy';
 import { fetch } from 'expo/fetch';
 import type { Song } from '@/types/music';
+import { validLoudness } from '@/services/loudness/gain';
 import { DriveRequestError, driveMediaUrl, type TokenProvider } from './api';
 import { readEmbeddedTags, type MusicTags } from './read-tags';
 
@@ -59,14 +60,17 @@ function validFields(value: unknown): value is MusicTags {
   if (!value || typeof value !== 'object') {
     return false;
   }
-  return Object.entries(value).every(([name, field]) =>
-    ['title', 'artist', 'album', 'albumArtist'].includes(name)
+  return Object.entries(value).every(([name, field]) => {
+    if (name === 'loudness') {
+      return validLoudness(field);
+    }
+    return ['title', 'artist', 'album', 'albumArtist'].includes(name)
       ? typeof field === 'string' && !!field.trim() && field.length <= 1000
       : ['year', 'trackNumber', 'discNumber', 'duration'].includes(name) &&
-        typeof field === 'number' &&
-        Number.isFinite(field) &&
-        field > 0,
-  );
+          typeof field === 'number' &&
+          Number.isFinite(field) &&
+          field > 0;
+  });
 }
 async function cached(song: Song): Promise<Song | null> {
   const row = await (

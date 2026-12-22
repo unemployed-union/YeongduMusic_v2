@@ -6,7 +6,15 @@ import { GlassBackdrop } from '@/components/glass-backdrop';
 import { next, previous, togglePlayback } from '@/services/playback/controller';
 import { playHaptic } from '@/services/haptics';
 import type { RepeatMode } from '@/stores/playback';
+
+const ROW_PADDING = 4;
+const MODE_SIZE = 24;
+const SKIP_SIZE = 30;
+const PLAY_SIZE = 68;
+const TOUCH_SIZE = 48;
+
 interface Props {
+  width: number;
   playing: boolean;
   buffering: boolean;
   shuffle: boolean;
@@ -17,6 +25,7 @@ interface Props {
   onCycleRepeat(): void;
 }
 export function PlayerTransportControls({
+  width,
   playing,
   buffering,
   shuffle,
@@ -27,6 +36,18 @@ export function PlayerTransportControls({
   onCycleRepeat,
 }: Props) {
   const ios = Platform.OS === 'ios';
+  const android = Platform.OS === 'android';
+
+  // Share each gap without overlapping targets. The parent clips the outer edges.
+  const occupied = 2 * ROW_PADDING + 2 * MODE_SIZE + 2 * SKIP_SIZE + PLAY_SIZE;
+  const gap = Math.max(0, Math.floor((width - occupied) / 4));
+  const skipPadding = (TOUCH_SIZE - SKIP_SIZE) / 2;
+  const modePadding = (TOUCH_SIZE - MODE_SIZE) / 2;
+  const skipInset = Math.min(skipPadding, Math.floor(gap / 2));
+  const edgeInset = Math.min(TOUCH_SIZE - MODE_SIZE - ROW_PADDING, gap - skipInset);
+  const edgeHitSlop = { top: modePadding, bottom: modePadding, left: edgeInset, right: edgeInset };
+  const skipHitSlop = { top: skipPadding, bottom: skipPadding, left: skipInset, right: skipInset };
+
   const repeatLabel = { off: '끔', one: '한 곡', all: '전체' }[repeat];
   let playbackIndicator: React.ReactNode;
   if (buffering) {
@@ -51,24 +72,26 @@ export function PlayerTransportControls({
         accessibilityRole="button"
         accessibilityLabel="셔플"
         accessibilityState={{ selected: shuffle }}
+        hitSlop={android ? edgeHitSlop : undefined}
         style={ios && styles.secondaryControl}
         onPress={() => {
           playHaptic('selection');
           onToggleShuffle();
         }}
       >
-        <Ionicons name="shuffle" size={24} color={shuffle ? colors.accent : '#FFFFFF88'} />
+        <Ionicons name="shuffle" size={MODE_SIZE} color={shuffle ? colors.accent : '#FFFFFF88'} />
       </Pressable>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="이전 곡"
+        hitSlop={android ? skipHitSlop : undefined}
         style={ios && styles.secondaryControl}
         onPress={() => {
           playHaptic('playback');
           void previous();
         }}
       >
-        <Ionicons name="play-skip-back" size={30} color="white" />
+        <Ionicons name="play-skip-back" size={SKIP_SIZE} color="white" />
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -96,18 +119,20 @@ export function PlayerTransportControls({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="다음 곡"
+        hitSlop={android ? skipHitSlop : undefined}
         style={ios && styles.secondaryControl}
         onPress={() => {
           playHaptic('playback');
           void next();
         }}
       >
-        <Ionicons name="play-skip-forward" size={30} color="white" />
+        <Ionicons name="play-skip-forward" size={SKIP_SIZE} color="white" />
       </Pressable>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`반복 ${repeatLabel}`}
         accessibilityState={{ selected: repeat !== 'off' }}
+        hitSlop={android ? edgeHitSlop : undefined}
         style={ios && styles.secondaryControl}
         onPress={() => {
           playHaptic('selection');
@@ -116,7 +141,7 @@ export function PlayerTransportControls({
       >
         <Ionicons
           name={repeat === 'one' ? 'repeat-outline' : 'repeat'}
-          size={24}
+          size={MODE_SIZE}
           color={repeat === 'off' ? '#FFFFFF88' : colors.accent}
         />
         {repeat === 'one' && <Text style={[styles.repeatOne, { color: colors.accent }]}>1</Text>}
@@ -131,11 +156,11 @@ export const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginTop: 30,
-    paddingHorizontal: 4,
+    paddingHorizontal: ROW_PADDING,
   },
   playControl: {
-    width: 68,
-    height: 68,
+    width: PLAY_SIZE,
+    height: PLAY_SIZE,
     borderRadius: 34,
     backgroundColor: 'white',
     justifyContent: 'center',

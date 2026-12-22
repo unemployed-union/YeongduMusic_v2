@@ -20,7 +20,8 @@ export type EngineStatus = {
 };
 export type RemoteTrackCommand = 'next' | 'previous';
 export interface AudioEngine {
-  load(source: AudioSource, song: Song, initialPosition?: number): Promise<void>;
+  load(source: AudioSource, song: Song, initialPosition?: number, volume?: number): Promise<void>;
+  setVolume(volume: number): void;
   play(): void;
   pause(forTrackTransition?: boolean): void;
   seek(seconds: number, precise?: boolean): Promise<void>;
@@ -101,12 +102,13 @@ export class ExpoAudioEngine implements AudioEngine {
   private hasPlayed = false;
   private bufferingSince: number | null = null;
   private player: AudioPlayer | null = null;
+  private volume = 1;
+  private ramp: ReturnType<typeof setTimeout> | null = null;
   private playbackRate: number;
   private preservePitch: boolean;
   private configured: Promise<void> | null = null;
   private listeners = new Set<(status: EngineStatus) => void>();
   private subscription: { remove(): void } | null = null;
-
   private remoteSubscription: { remove(): void } | null = null;
   private remoteListeners = new Set<(command: RemoteTrackCommand) => void>();
   private lockScreenActive = false;
@@ -115,6 +117,41 @@ export class ExpoAudioEngine implements AudioEngine {
     validatePlaybackRate(playbackRate);
     this.playbackRate = playbackRate;
     this.preservePitch = preservePitch;
+  }
+
+  private stopRamp() {
+    if (this.ramp !== null) {
+      clearTimeout(this.ramp);
+      this.ramp = null;
+    }
+  }
+
+  private writeVolume(volume: number) {
+    if (!this.player || !Number.isFinite(volume)) {
+      return;
+    }
+    const bounded = Math.max(0, Math.min(1, volume));
+    try {
+      this.player.volume = bounded;
+      this.volume = bounded;
+    } catch {
+      // A missing volume control must never trigger a transport retry.
+    }
+  }
+
+  setVolume(volume: number): void {
+    this.stopRamp();
+    if (!this.player || !Number.isFinite(volume) || volume === this.volume) {
+      return;
+    }
+    const start = this.volume;
+    let step = 0;
+    const advance = () => {
+      step++;
+      this.writeVolume(start + (volume - start) * (step / 8));
+      this.ramp = step < 8 ? setTimeout(advance, 15) : null;
+    };
+    advance();
   }
 
   setPlaybackRate(rate: number, preservePitch = this.preservePitch): void {
@@ -281,6 +318,9 @@ export class ExpoAudioEngine implements AudioEngine {
       try {
         this.player.pause();
         this.player.replace(this.source);
+        if (this.volume !== 1) {
+          this.writeVolume(this.volume);
+        }
         this.applyPlaybackRate(this.player);
       } catch {
         this.resume = null;
@@ -433,7 +473,8 @@ export class ExpoAudioEngine implements AudioEngine {
     }
   }
 
-  async load(source: AudioSource, song: Song, initialPosition = 0): Promise<void> {
+  async load(source: AudioSource, song: Song, initialPosition = 0, volume = 1): Promise<void> {
+    this.stopRamp();
     const lifecycle = this.lifecycle;
     const operation = ++this.operation;
     this.clearRecoveryTimers();
@@ -474,6 +515,11 @@ export class ExpoAudioEngine implements AudioEngine {
       this.resume = { operation, position: this.position, seeking: false };
     }
     player.replace(this.source);
+    // Replace while paused, then set this item's gain before any play/seek resume.
+    this.stopRamp();
+    if (volume !== 1 || this.volume !== 1) {
+      this.writeVolume(volume);
+    }
     this.applyPlaybackRate(player);
     if (this.backgroundPlaybackAvailable) {
       // Standard track controls dispatch into the JS queue through our pinned audio patch.
@@ -585,6 +631,8 @@ export class ExpoAudioEngine implements AudioEngine {
     };
   }
   release(): void {
+    this.stopRamp();
+    this.volume = 1;
     this.lifecycle++;
     this.operation++;
     this.starting = false;

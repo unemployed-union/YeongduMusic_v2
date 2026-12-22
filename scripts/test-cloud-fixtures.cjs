@@ -327,6 +327,10 @@ exports.cloudFixtures = (globals = {}, dependencies = {}) => {
     './sleep-timer': read('src/services/playback/sleep-timer.ts', globals),
     './section-repeat': read('src/services/playback/section-repeat.ts', globals),
     './playback-rate': read('src/services/playback/playback-rate.ts', globals),
+    '@/services/loudness/runtime': {
+      normalization: { open: () => 1, close() {}, start() {}, refresh() {} },
+    },
+    '@/services/loudness/gain': read('src/services/loudness/gain.ts', globals),
     './lossless': read('src/services/playback/lossless.ts', globals),
     ...('expo-file-system/legacy' in dependencies
       ? { './file-copy': read('src/services/local-music/file-copy.ts', globals, dependencies) }

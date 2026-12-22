@@ -23,6 +23,7 @@ type Snapshot = {
   position: number;
   playing: boolean;
   shuffle: boolean;
+  albumQueue?: boolean;
   repeat: RepeatMode;
   playbackRate?: number;
   preservePitch?: boolean;
@@ -37,7 +38,7 @@ type Snapshot = {
 export type RestoredPlayback = Pick<
   Snapshot,
   'queue' | 'index' | 'position' | 'playing' | 'shuffle' | 'repeat'
-> & { playbackRate: number; preservePitch: boolean };
+> & { playbackRate: number; preservePitch: boolean; albumQueue?: boolean };
 
 async function read(): Promise<string | null> {
   if (Platform.OS === 'web') {
@@ -208,6 +209,7 @@ export async function readRestoredPlayback(): Promise<RestoredPlayback | null> {
     position: 0,
     playing: saved.playing,
     shuffle: saved.shuffle,
+    ...(saved.albumQueue === true ? { albumQueue: true } : {}),
     repeat: saved.repeat,
     playbackRate: isPlaybackRate(saved.playbackRate) ? saved.playbackRate : 1,
     preservePitch: typeof saved.preservePitch === 'boolean' ? saved.preservePitch : true,
@@ -243,6 +245,7 @@ function snapshot(): string | null {
     position: 0,
     playing: state.playing,
     shuffle: state.shuffle,
+    albumQueue: state.albumQueue,
     repeat: state.repeat,
     playbackRate: state.playbackRate,
     preservePitch: state.preservePitch,
@@ -286,6 +289,7 @@ export function startPlaybackPersistence(): () => void {
       state.index !== previous.index ||
       state.playing !== previous.playing ||
       state.shuffle !== previous.shuffle ||
+      state.albumQueue !== previous.albumQueue ||
       state.repeat !== previous.repeat ||
       state.playbackRate !== previous.playbackRate ||
       state.preservePitch !== previous.preservePitch ||

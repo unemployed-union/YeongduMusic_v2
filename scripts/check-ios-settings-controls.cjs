@@ -246,6 +246,12 @@ function harness(overrides = {}, eagerEffects = false) {
     '@/features/playback/use-artwork-colors': { useArtworkColors: () => ['#000000', '#111111'] },
     '@/services/haptics': { playHaptic: (name) => calls.push(['haptic', name]) },
     '@/stores/playback-preferences': { usePlaybackPreferences: useStore(seek) },
+    '@/stores/loudness': { useLoudness: useStore({
+      ...status, preferences: { enabled: true, target: -18, mode: 'auto', wifiOnly: true },
+      update: action('loudness'),
+    }) },
+    '@/services/loudness/source': { analyzer: {} },
+    '@/services/loudness/runtime': { normalization: {} },
     '@/stores/lyrics-translation': { useLyricsTranslationStore: useStore(lyrics) },
     '@/stores/library-preferences': { useLibraryPreferences: useStore(library) },
     '@/stores/library-detail-preferences': { useLibraryDetailPreferences: useStore(detail) },
@@ -431,6 +437,8 @@ async function main() {
   const playback = harness();
   const Playback = playback.load('src/app/(settings)/settings/playback.tsx').default;
   let tree = playback.render(() => Playback());
+  find(tree, 'Picker', '목표 음량').props.onSelectionChange('-23');
+  assert.deepEqual(calls.find((call) => call[0] === 'loudness')[1], { target: -23 });
   assert(
     !nodes(tree).some((node) => node.type === 'SwiftRNHostView'),
     'Playback settings must be direct SwiftUI Form rows',

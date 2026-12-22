@@ -15,6 +15,7 @@ import { AsyncState } from '@/components/async-state';
 import { SongRow } from '@/components/song-row';
 import { useArtistSongs } from '@/features/library/queries';
 import { playAndOpenPlayer } from '@/features/playback/play-and-open-player';
+import { foregroundColor } from '@/theme/appearance';
 import { useColors } from '@/theme/tokens';
 import { useCallback, useEffect } from 'react';
 import type { Song } from '@/types/music';
@@ -28,6 +29,7 @@ export default function ArtistScreen() {
   const params = useLocalSearchParams<{ id: string; name?: string }>();
   const artist = { id: params.id, name: params.name ?? params.id };
   const colors = useColors();
+  const playColor = foregroundColor(colors.tint);
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const grid = libraryGrid(
@@ -111,8 +113,8 @@ export default function ArtistScreen() {
                       },
                     ]}
                   >
-                    <Ionicons name="play" size={21} color="white" />
-                    <Text style={styles.playText}>전체 재생</Text>
+                    <Ionicons name="play" size={21} color={playColor} />
+                    <Text style={[styles.playText, { color: playColor }]}>전체 재생</Text>
                   </Pressable>
                   {query.isRefetchError && (
                     <Pressable accessibilityRole="button" onPress={refresh} style={styles.error}>
@@ -156,7 +158,7 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     marginTop: 23,
   },
-  playText: { color: 'white', fontSize: 15, fontWeight: '800' },
+  playText: { fontSize: 15, fontWeight: '800' },
   error: { alignSelf: 'stretch', marginTop: 16, gap: 6 },
   empty: { paddingVertical: 30, textAlign: 'center' },
 });

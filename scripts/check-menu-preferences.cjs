@@ -133,6 +133,7 @@ function checkSettingsUI(store) {
   assert(links.includes('/settings/bottom-menu')); assert(links.includes('/settings/library')); assert(!links.includes('/settings/player-menu')); assert(!links.includes('/settings/other'));
   assert(links.includes('/settings/playback'), 'Playback settings remain available while hidden settings are off');
   const playback = load('src/app/(settings)/settings/playback.tsx', {
+    'react-native': { Platform: { OS: 'android' } },
     'react/jsx-runtime': { jsx, jsxs: jsx }, '@/features/settings/settings-ui': { SettingsPage: 'Page', SettingsLink: 'Link', SettingsSection: 'Section' },
     '@/features/settings/theme-settings': { ThemeSettings: 'ThemeSettings' },
     '@/features/settings/blur-settings': { BlurSettings: 'BlurSettings' },
@@ -140,6 +141,7 @@ function checkSettingsUI(store) {
     '@/features/playback/streaming-quality-settings': { StreamingQualitySettings: 'StreamingQualitySettings' },
     '@/features/playback/playback-options-settings': { PlaybackOptionsSettings: 'PlaybackOptionsSettings' },
     '@/features/playback/seek-playback-settings': { SeekPlaybackSettings: 'SeekPlaybackSettings' },
+    '@/features/playback/loudness-settings': { LoudnessSettings: 'LoudnessSettings' },
   }).default;
   assert.equal(nodes(playback()).filter(node => node.type === 'Link' && node.props.href === '/settings/player-menu').length, 1, 'The player menu settings appear once in the playback submenu');
   assert(nodes(playback()).some(node => node.type === 'BlurSettings'), 'Playback/display settings expose the global blur switch');

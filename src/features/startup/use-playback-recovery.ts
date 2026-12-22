@@ -67,6 +67,7 @@ export function usePlaybackRecovery({
           saved.repeat,
           saved.playbackRate,
           saved.preservePitch,
+          saved.albumQueue,
         );
         if (restored && !cancelled) {
           router.navigate(usePlaybackStore.getState().playing ? '/player' : '/(tabs)/(library)');

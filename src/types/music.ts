@@ -33,6 +33,7 @@ export type OriginalSongMetadata = SongMetadata & {
 
 export type Song = {
   id: string;
+  loudness?: import('@/services/loudness/gain').Loudness;
   ref?: MusicEntityRef;
   path?: string;
   title: string;

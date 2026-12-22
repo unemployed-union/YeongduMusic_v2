@@ -23,6 +23,7 @@ import { playAndOpenPlayer } from '@/features/playback/play-and-open-player';
 import { useAlbumSongs } from '@/features/library/queries';
 import { albumArtistLabel, albumTitleFromId } from '@/features/library/album-library';
 import { albumDiscLayout, type AlbumTrackRow } from '@/features/library/album-disc-layout';
+import { foregroundColor } from '@/theme/appearance';
 import { useAppColorScheme, useColors } from '@/theme/tokens';
 import { japaneseMetadataLocale } from '@/theme/typography';
 import type { Album, Song } from '@/types/music';
@@ -47,6 +48,7 @@ export default function AlbumScreen() {
     artworkUrl?: string;
   }>();
   const colors = useColors();
+  const playColor = foregroundColor(colors.tint);
   const scheme = useAppColorScheme();
   const focused = useIsFocused();
   const headerHeight = useHeaderHeight();
@@ -126,7 +128,7 @@ export default function AlbumScreen() {
       setStarting(true);
       setPlayError(null);
       try {
-        await playAndOpenPlayer(songs, selected);
+        await playAndOpenPlayer(songs, selected, true);
       } catch (error) {
         setPlayError(error instanceof Error ? error.message : '앨범을 재생할 수 없습니다.');
       } finally {
@@ -283,11 +285,11 @@ export default function AlbumScreen() {
                       ]}
                     >
                       {starting ? (
-                        <ActivityIndicator color="white" />
+                        <ActivityIndicator color={playColor} />
                       ) : (
-                        <Ionicons name="play" size={21} color="white" />
+                        <Ionicons name="play" size={21} color={playColor} />
                       )}
-                      <Text style={styles.playText}>전체 재생</Text>
+                      <Text style={[styles.playText, { color: playColor }]}>전체 재생</Text>
                     </Pressable>
                     {query.data?.stale && (
                       <Text style={[styles.count, { color: colors.muted }]}>
@@ -396,5 +398,5 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     alignSelf: 'stretch',
   },
-  playText: { color: 'white', fontSize: 15, fontWeight: '800' },
+  playText: { fontSize: 15, fontWeight: '800' },
 });

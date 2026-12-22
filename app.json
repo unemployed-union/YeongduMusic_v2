@@ -32,9 +32,11 @@
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
       "package": "xyz.yeongdu.yeongdumusic",
+      "icon": "./assets/branding/android/legacy.png",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/app-icon-foreground.png",
-        "backgroundImage": "./assets/images/app-icon-background.png"
+        "foregroundImage": "./assets/branding/android/foreground.png",
+        "backgroundImage": "./assets/YeongduMusic.icon/Assets/01-background.png",
+        "monochromeImage": "./assets/branding/android/monochrome.png"
       },
       "blockedPermissions": [
         "android.permission.READ_MEDIA_IMAGES",

@@ -269,7 +269,7 @@ export function PlayerScreen() {
       controlColors={controlColors}
       onSelect={(row) => {
         playHaptic('playback');
-        void playQueue(queue, row);
+        void playQueue(queue, row, usePlaybackStore.getState().albumQueue);
       }}
     />
   );
@@ -294,7 +294,7 @@ export function PlayerScreen() {
       />
       <DownloadStatus dark />
       {error ? (
-        <Pressable onPress={() => void playQueue(queue, index)}>
+        <Pressable onPress={() => void playQueue(queue, index, usePlaybackStore.getState().albumQueue)}>
           <Text style={styles.error}>{error} · 다시 시도</Text>
         </Pressable>
       ) : null}
@@ -318,6 +318,7 @@ export function PlayerScreen() {
         </Pressable>
       )}
       <PlayerTransportControls
+        width={layout.primaryWidth}
         playing={playing}
         buffering={buffering}
         shuffle={shuffle}

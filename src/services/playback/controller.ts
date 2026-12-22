@@ -1,4 +1,5 @@
 import { filterPlaybackQueue } from './queue';
+import { normalization } from '@/services/loudness/runtime';
 import { isNasSong } from '@/services/music-source';
 import { resolvePlaybackSource } from './source';
 import { isLosslessPlayback } from './lossless';
@@ -27,6 +28,7 @@ import { applySongArtwork } from '@/features/artwork/rules';
 let engine: AudioEngine | null = null;
 let loadedSource: PlaybackSource | null = null;
 function releaseSource(): void {
+  normalization.close();
   const previous = loadedSource;
   loadedSource = null;
   void previous?.release?.().catch(() => {});
@@ -121,6 +123,9 @@ usePlaybackStore.subscribe((state, previousState) => {
   const song = state.queue[state.index];
 
   const previous = previousState.queue[previousState.index];
+  if (state.shuffle !== previousState.shuffle || state.albumQueue !== previousState.albumQueue) {
+    normalization.refresh();
+  }
   // Restored/paused queues can receive artwork edits before a native source exists.
   if (
     song &&
@@ -224,6 +229,9 @@ function activeEngine(): AudioEngine {
       // status must not overwrite the next song's position or saved duration.
       if (!loadedSongId || playback.queue[playback.index]?.id !== loadedSongId) {
         return;
+      }
+      if (status.playing && !status.buffering && !status.error) {
+        normalization.start();
       }
       usePlaybackStore.getState().setStatus({
         playing: status.playing,
@@ -339,7 +347,9 @@ async function loadIndex(
     loadedSongId = song.id;
     const currentSong = usePlaybackStore.getState().queue[index];
     state.setStatus({ lossless: isLosslessPlayback(currentSong, source) });
-    await activeEngine().load(source, currentSong, initialPosition);
+    const player = activeEngine();
+    const volume = normalization.open(currentSong, source, player);
+    await player.load(source, currentSong, initialPosition, volume);
     if (currentSong.artworkUrl) {
       void resolveArtworkUri(currentSong.artworkUrl)
         .then((uri) => {
@@ -389,6 +399,7 @@ export async function restorePlayback(
   repeat: RepeatMode,
   playbackRate = 1,
   preservePitch = true,
+  albumQueue = false,
 ): Promise<boolean> {
   if (usePlaybackStore.getState().queue.length || !queue[index]) {
     return false;
@@ -398,7 +409,7 @@ export async function restorePlayback(
   setPreservePitch(preservePitch);
   const state = usePlaybackStore.getState();
   state.setQueue(queue.map(currentMetadata), index);
-  usePlaybackStore.setState({ shuffle, repeat });
+  usePlaybackStore.setState({ shuffle, repeat, albumQueue });
   const restoredSong = usePlaybackStore.getState().queue[index];
   usePlayerBackgroundStore.getState().selectArtwork(restoredSong);
   if (wasPlaying) {
@@ -417,7 +428,7 @@ export async function restorePlayback(
   );
 }
 
-export async function playQueue(queue: Song[], index = 0): Promise<void> {
+export async function playQueue(queue: Song[], index = 0, albumQueue = false): Promise<void> {
   if (!queue.length || !queue[index] || checkSleepTimer(false, true)) {
     return;
   }
@@ -435,6 +446,7 @@ export async function playQueue(queue: Song[], index = 0): Promise<void> {
     (song) => !hidden(song),
   );
   usePlaybackStore.getState().setQueue(visible.map(currentMetadata), selected);
+  usePlaybackStore.setState({ albumQueue });
   await loadIndex(selected);
 }
 export async function enqueue(song: Song): Promise<void> {

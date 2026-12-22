@@ -73,6 +73,23 @@ function harness({ os = 'android', dev = true, ownership = 'standalone', mode = 
 const song = { id: 'mock-id', title: 'Private title', artist: 'Private artist', album: 'Private album', duration: 180 };
 const source = { uri: 'https://example.invalid/webapi/stream.cgi?_sid=secret', headers: { Authorization: 'secret-header' } };
 async function main() {
+  for (const os of ['ios', 'android']) {
+    const h = harness({ os });
+    Object.defineProperty(h.player, 'volume', {
+      set: (value) => h.events.push(['volume', value]),
+    });
+    await h.engine.load(source, song);
+    assert(!h.events.some(([name]) => name === 'volume'), 'Disabled leaves volume alone');
+    await h.engine.load(source, song, 0, 0.4);
+    assert.deepEqual(h.events.filter(([name]) => ['volume', 'play'].includes(name)).slice(-2),
+      [['volume', 0.4], ['play']]);
+    h.engine.setVolume(0.1);
+    h.advance(30);
+    await h.engine.load(source, { ...song, id: 'other' });
+    h.advance(500);
+    assert.deepEqual(h.events.filter(([name]) => name === 'volume').at(-1), ['volume', 1]);
+    h.engine.release();
+  }
   const nasFlac = { ...song, source: 'nas', path: '/music/fixture.FLAC' };
   const nasSource = { uri: 'https://example.invalid/webapi/AudioStation/stream.cgi?api=SYNO.AudioStation.Stream&method=stream&_sid=secret', headers: { Authorization: 'private-header' }, name: 'fixture' };
   const replacements = h => h.events.filter(event => event[0] === 'replace').map(event => event[1]);

@@ -9,6 +9,7 @@ import { ListLoading } from '@/components/list-loading';
 import { SettingsButton } from '@/components/settings-button';
 import { NativeSettingsToolbar } from '@/components/native-settings-toolbar';
 import { PlaylistNameDialog } from '@/features/playlists/dialogs';
+import { PlaylistSongPicker } from '@/features/playlists/song-picker';
 import { ServerPlaylists } from '@/features/playlists/server-playlists';
 import { visiblePlaylists } from '@/features/playlists/rules';
 import { usePlaylistStore } from '@/stores/playlists';
@@ -133,6 +134,9 @@ export default function PlaylistsScreen() {
               title="플레이리스트 만들기"
               onClose={() => setCreating(false)}
               onSave={(name) => store.createPreset(name)}
+              renderSongPicker={(name) => (
+                <PlaylistSongPicker newName={name} onClose={() => setCreating(false)} />
+              )}
             />
           )}
         </>

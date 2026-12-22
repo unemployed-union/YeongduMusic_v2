@@ -13,6 +13,8 @@ import { LyricsTranslationSettings } from '@/features/lyrics/translation-setting
 import { ThemeSettings } from '@/features/settings/theme-settings';
 import { BlurSettings } from '@/features/settings/blur-settings';
 import { SeekPlaybackSettings } from '@/features/playback/seek-playback-settings';
+import { LoudnessSettings } from '@/features/playback/loudness-settings';
+import { Platform } from 'react-native';
 
 export default function PlaybackSettingsScreen() {
   return (
@@ -37,6 +39,15 @@ export default function PlaybackSettingsScreen() {
       >
         <SeekPlaybackSettings />
       </SettingsSection>
+      {Platform.OS !== 'web' && (
+        <SettingsSection
+          title="음량 정규화"
+          description="곡마다 다른 체감 음량을 일정하게 조절합니다."
+          nativeContent
+        >
+          <LoudnessSettings />
+        </SettingsSection>
+      )}
       <SettingsSection title="색상" description="앱에서 사용할 색상을 선택할 수 있습니다.">
         <SettingsLink
           title="색상 설정"

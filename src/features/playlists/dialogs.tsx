@@ -180,13 +180,17 @@ export function PlaylistNameDialog({
   initialName = '',
   onSave,
   onClose,
+  renderSongPicker,
 }: {
   title: string;
   initialName?: string;
   onSave: (name: string) => Promise<unknown>;
   onClose: () => void;
+  renderSongPicker?: (name: string) => ReactNode;
 }) {
   const colors = useColors();
+  const [picking, setPicking] = useState(false);
+  const savingSongs = usePlaylistStore((state) => state.busy);
   const [name, setName] = useState(initialName);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -205,6 +209,17 @@ export function PlaylistNameDialog({
       setBusy(false);
     }
   }
+  if (picking && renderSongPicker) {
+    return (
+      <PlaylistSheet title="곡 선택 후 만들기" onClose={() => {
+        if (!savingSongs) {
+          setPicking(false);
+        }
+      }}>
+        {renderSongPicker(name.trim())}
+      </PlaylistSheet>
+    );
+  }
   return (
     <PlaylistSheet title={title} onClose={onClose}>
       <View style={styles.body}>
@@ -222,6 +237,20 @@ export function PlaylistNameDialog({
           onSubmitEditing={() => void save()}
           style={[styles.input, { color: colors.text, borderColor: colors.separator }]}
         />
+        {renderSongPicker && (
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy || !name.trim()}
+            onPress={() => setPicking(true)}
+            style={styles.option}
+          >
+            <Ionicons name="musical-notes-outline" size={22} color={colors.tint} />
+            <Text style={{ flex: 1, color: name.trim() ? colors.tint : colors.muted }}>
+              곡 선택 후 만들기
+            </Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </Pressable>
+        )}
         {error && (
           <Text accessibilityRole="alert" style={{ color: colors.tint }}>
             {error}

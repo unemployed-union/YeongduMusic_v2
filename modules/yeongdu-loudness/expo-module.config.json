@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["YeongduLoudnessModule"] },
+  "android": { "modules": ["expo.modules.yeongduloudness.YeongduLoudnessModule"] }
+}

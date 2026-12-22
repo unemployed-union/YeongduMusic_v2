@@ -185,6 +185,10 @@ async function checkPicker() {
   let cursor = 0;
   const slots = [];
   const react = {
+    useEffect() {},
+    useRef(initial) {
+      return react.useState(() => ({ current: initial }))[0];
+    },
     useState(initial) {
       const slot = cursor++;
       if (!slots[slot]) {
@@ -212,7 +216,8 @@ async function checkPicker() {
     '@expo/vector-icons/Ionicons': { default: 'Icon' },
     '@/features/library/queries': { useSongs: () => query },
     '@/stores/playlists': { usePlaylistStore: () => store },
-    '@/theme/tokens': { useColors: () => ({}) },
+    '@/stores/folder-exclusions': { useFolderExclusionStore: select => select({ folders: [] }) },
+    '@/theme/tokens': { useColors: () => ({ tint: '#E53D67' }) },
     './dialogs': { PlaylistSheet: 'Sheet' },
   });
   function find(node, type) {

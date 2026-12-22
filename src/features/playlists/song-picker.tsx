@@ -1,5 +1,4 @@
-import { ScrollEdgeFade } from '@/components/scroll-edge-fade';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -8,24 +7,33 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { ScrollEdgeFade } from '@/components/scroll-edge-fade';
 import { TextInput } from '@/components/text-input';
 import { Text } from '@/components/text';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Artwork } from '@/components/artwork';
 import { useSongs } from '@/features/library/queries';
 import { searchSongs } from '@/features/library/search-songs';
+import type { FolderNode } from '@/features/hidden-music/folder-tree';
 import { usePlaylistStore } from '@/stores/playlists';
 import { useColors } from '@/theme/tokens';
-import { PlaylistSheet } from './dialogs';
+import { foregroundColor } from '@/theme/appearance';
 import type { PlaylistPreset } from '@/types/playlists';
+import type { Song } from '@/types/music';
+import { PlaylistSheet } from './dialogs';
+import { pickerKey } from './folder-catalog';
+import { FolderHeader, FolderRow, PickerSegments } from './picker-folders';
+import { usePickerFolders } from './use-picker-folders';
+
+type Target = { preset: PlaylistPreset; newName?: never } | { newName: string; preset?: never };
+const empty: Song[] = [];
+const reviewThreshold = 50;
 
 export function PlaylistSongPicker({
   preset,
+  newName,
   onClose,
-}: {
-  preset: PlaylistPreset;
-  onClose: () => void;
-}) {
+}: Target & { onClose: () => void }) {
   const colors = useColors();
   const query = useSongs();
   const store = usePlaylistStore();
@@ -33,102 +41,175 @@ export function PlaylistSongPicker({
   const [term, setTerm] = useState('');
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
-  const existing = useMemo(() => new Set(preset.songIds), [preset.songIds]);
-  const results = useMemo(() => {
-    if (query.data) {
-      if (term.trim()) {
-        return searchSongs(query.data, term).items;
-      } else {
-        return query.data.items;
+  const [review, setReview] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const saving = useRef(false);
+  const existing = useMemo(() => new Set(preset?.songIds), [preset?.songIds]);
+  const songs = query.data?.items ?? empty;
+  // Both views commit in library order, independent of navigation or search order.
+  const { eligible, missing } = useMemo(() => {
+    const seen = new Set<string>();
+    const eligible = songs.filter((song) => {
+      if (!selected.has(pickerKey(song)) || seen.has(song.id)) {
+        return false;
       }
-    } else {
-      return [];
+      seen.add(song.id);
+      return !existing.has(song.id);
+    });
+    return { eligible, missing: selected.size - seen.size };
+  }, [songs, selected, existing]);
+  const folders = usePickerFolders(songs, existing, selected, eligible, setSelected);
+  const { catalog, folder, counts, progress } = folders;
+  const browsing = folders.browsing && !review;
+  const listKey = browsing ? folder?.path ?? 'root' : 'songs';
+  const disabled = store.busy || progress !== null;
+  const direct = folder && catalog ? catalog.direct.get(folder.path) ?? empty : empty;
+  const directCounts = useMemo(() => {
+    let total = 0;
+    let checked = 0;
+    for (const song of direct) {
+      if (!existing.has(song.id)) {
+        total++;
+        if (selected.has(pickerKey(song))) {
+          checked++;
+        }
+      }
     }
-  }, [query.data, term]);
-  const eligible = useMemo(
-    () =>
-      query.data?.items
-        .filter((song) => selected.has(song.id) && !existing.has(song.id))
-        .map((song) => song.id) ?? [],
-    [query.data, selected, existing],
-  );
-  async function save() {
-    if (!eligible.length || store.busy) {
+    return { total, checked };
+  }, [direct, existing, selected]);
+  const results = useMemo((): (Song | FolderNode)[] => {
+    if (browsing && catalog) {
+      return [...(folder?.children ?? catalog.tree), ...direct];
+    }
+    if (term.trim() && query.data) {
+      return searchSongs(query.data, term).items;
+    }
+    return songs;
+  }, [browsing, catalog, folder, direct, term, query.data, songs]);
+
+  async function refresh() {
+    if (refreshing || disabled || query.isFetching) {
       return;
     }
+    setRefreshing(true);
+    setError(null);
     try {
-      await store.addSongs(preset.id, eligible);
+      await query.refetch();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '목록을 새로고침하지 못했습니다.');
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  const needsReview = !review && (eligible.length >= reviewThreshold || missing > 0);
+  async function save() {
+    if (!eligible.length || disabled || saving.current) {
+      return;
+    }
+    if (needsReview) {
+      setReview(true);
+      return;
+    }
+    saving.current = true;
+    setError(null);
+    const ids = eligible.map((song) => song.id);
+    try {
+      if (preset) {
+        await store.addSongs(preset.id, ids);
+      } else {
+        await store.createPreset(newName, ids);
+      }
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '추가하지 못했습니다.');
+    } finally {
+      saving.current = false;
     }
   }
-  let pickerContent: React.ReactNode;
-  if (query.isPending) {
-    pickerContent = <ActivityIndicator color={colors.tint} />;
-  } else if (query.isError && !query.data) {
-    pickerContent = (
-      <Pressable onPress={() => void query.refetch()}>
-        <Text style={{ color: colors.tint }}>{query.error.message} · 다시 시도</Text>
+
+  function toggleSong(song: Song) {
+    const key = pickerKey(song);
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }
+
+  function renderRow({ item }: { item: Song | FolderNode }) {
+    if ('children' in item) {
+      return (
+        <FolderRow
+          folder={item}
+          count={counts.get(item.path) ?? 0}
+          disabled={disabled}
+          onOpen={folders.setPath}
+          onToggle={folders.toggle}
+        />
+      );
+    }
+    const saved = existing.has(item.id);
+    const checked = saved || selected.has(pickerKey(item));
+    const location = review ? catalog?.locations.get(pickerKey(item))?.[0] : undefined;
+    return (
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityLabel={`${item.title}, ${item.artist}${saved ? ', 이미 저장됨' : ''}`}
+        accessibilityState={{ checked, disabled: saved || disabled }}
+        disabled={saved || disabled}
+        onPress={() => toggleSong(item)}
+        style={[styles.row, { borderBottomColor: colors.separator }]}
+      >
+        <Artwork item={item} size={42} radius={6} />
+        <View style={styles.fill}>
+          <Text numberOfLines={1} style={{ color: colors.text, fontWeight: '600' }}>
+            {item.title}
+          </Text>
+          <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12 }}>
+            {saved ? '이미 저장됨' : item.artist}
+          </Text>
+          {location && (
+            <Text numberOfLines={1} ellipsizeMode="head" style={{ color: colors.muted, fontSize: 12 }}>
+              {location}
+            </Text>
+          )}
+        </View>
+        <Ionicons
+          name={checked ? 'checkbox' : 'square-outline'}
+          size={25}
+          color={saved ? colors.muted : colors.tint}
+        />
       </Pressable>
     );
-  } else {
-    pickerContent = (
-      <ScrollEdgeFade backgroundColor={colors.surface}>
-        <FlatList
-          contentContainerStyle={styles.list}
-          style={styles.fill}
-          keyboardShouldPersistTaps="handled"
-          data={results}
-          keyExtractor={(song) => song.id}
-          ListEmptyComponent={
-            <Text style={[styles.empty, { color: colors.muted }]}>추가할 곡이 없습니다.</Text>
-          }
-          renderItem={({ item }) => {
-            const saved = existing.has(item.id);
-            const checked = saved || selected.has(item.id);
-            return (
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked, disabled: saved || store.busy }}
-                disabled={saved || store.busy}
-                onPress={() =>
-                  setSelected((current) => {
-                    const next = new Set(current);
-                    if (next.has(item.id)) {
-                      next.delete(item.id);
-                    } else {
-                      next.add(item.id);
-                    }
-                    return next;
-                  })
-                }
-                style={[styles.row, { borderBottomColor: colors.separator }]}
-              >
-                <Artwork item={item} size={42} radius={6} />
-                <View style={styles.fill}>
-                  <Text numberOfLines={1} style={{ color: colors.text, fontWeight: '600' }}>
-                    {item.title}
-                  </Text>
-                  <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12 }}>
-                    {saved ? '이미 저장됨' : item.artist}
-                  </Text>
-                </View>
-                <Ionicons
-                  name={checked ? 'checkbox' : 'square-outline'}
-                  size={25}
-                  color={saved ? colors.muted : colors.tint}
-                />
-              </Pressable>
-            );
-          }}
-        />
-      </ScrollEdgeFade>
-    );
   }
-  return (
-    <PlaylistSheet title="곡 선택 추가" onClose={onClose}>
-      <View style={[styles.body, { height: height * 0.65 }]}>
+
+  let action = preset ? `${eligible.length}곡 추가` : `${eligible.length}곡으로 만들기`;
+  if (store.busy) {
+    action = '저장 중…';
+  } else if (needsReview) {
+    action = `선택한 ${eligible.length}곡 확인`;
+  }
+  const body = (
+    <View style={[styles.body, { height: height * 0.68 }]}>
+      {review ? (
+        <Pressable
+          accessibilityRole="button"
+          disabled={disabled}
+          onPress={() => setReview(false)}
+          style={styles.back}
+        >
+          <Ionicons name="chevron-back" size={20} color={colors.tint} />
+          <Text style={{ color: colors.tint }}>선택으로 돌아가기</Text>
+        </Pressable>
+      ) : folders.supported && (
+        <PickerSegments view={browsing ? 'folders' : 'songs'} onChange={folders.changeView} />
+      )}
+      {!browsing && !review && (
         <TextInput
           accessibilityLabel="추가할 곡 검색"
           placeholder="곡, 아티스트, 앨범 검색"
@@ -137,37 +218,101 @@ export function PlaylistSongPicker({
           onChangeText={setTerm}
           style={[styles.input, { color: colors.text, borderColor: colors.separator }]}
         />
-        {pickerContent}
-        {query.data?.stale && (
-          <Text style={{ color: colors.muted }}>오프라인 저장 목록입니다.</Text>
-        )}
-        {query.isRefetchError && <Text style={{ color: colors.tint }}>{query.error.message}</Text>}
-        {error && (
-          <Text accessibilityRole="alert" style={{ color: colors.tint }}>
-            {error}
+      )}
+      {query.isPending && !query.data ? (
+        <View style={styles.fill}>
+          <ActivityIndicator color={colors.tint} />
+        </View>
+      ) : (
+        <ScrollEdgeFade
+          key={review ? 'review' : listKey}
+          backgroundColor={colors.surface}
+          fadeHeight={12}
+        >
+          <FlatList<Song | FolderNode>
+            contentContainerStyle={styles.list}
+            style={styles.fill}
+            keyboardShouldPersistTaps="handled"
+            data={review ? eligible : results}
+            refreshing={refreshing}
+            onRefresh={refresh}
+            keyExtractor={(item) => 'children' in item ? 'folder:' + item.path : pickerKey(item)}
+            ListHeaderComponent={browsing ? (
+              <FolderHeader
+                folder={folder}
+                count={folder ? counts.get(folder.path) ?? 0 : 0}
+                directCount={directCounts.total}
+                directSelected={directCounts.checked}
+                disabled={disabled}
+                onOpen={folders.setPath}
+                onToggle={folders.toggle}
+              />
+            ) : undefined}
+            ListEmptyComponent={!query.isError ? (
+              <Text style={[styles.empty, { color: colors.muted }]}>
+                {browsing ? '폴더에 음악이 없습니다.' : '추가할 곡이 없습니다.'}
+              </Text>
+            ) : undefined}
+            renderItem={renderRow}
+          />
+        </ScrollEdgeFade>
+      )}
+      {query.data?.stale && (
+        <Text style={{ color: colors.muted }}>오프라인 저장 목록입니다.</Text>
+      )}
+      {missing > 0 && (
+        <Pressable accessibilityRole="button" disabled={refreshing || disabled} onPress={refresh}>
+          <Text style={{ color: colors.tint }}>
+            목록에 없는 선택곡 {missing}곡은 저장에서 제외됩니다. 다시 불러오기
           </Text>
-        )}
+        </Pressable>
+      )}
+      {query.isError && (
+        <Pressable accessibilityRole="button" disabled={refreshing} onPress={refresh}>
+          <Text numberOfLines={2} style={{ color: colors.tint }}>
+            {query.error.message} · 다시 시도
+          </Text>
+        </Pressable>
+      )}
+      {error && (
+        <Text accessibilityRole="alert" numberOfLines={2} style={{ color: colors.tint }}>
+          {error}
+        </Text>
+      )}
+      {progress ? (
+        <Pressable accessibilityRole="button" onPress={folders.cancel} style={styles.back}>
+          <Text numberOfLines={1} style={{ flex: 1, color: colors.text }}>{progress}</Text>
+          <Text style={{ color: colors.tint }}>취소</Text>
+        </Pressable>
+      ) : (
         <Pressable
           accessibilityRole="button"
-          disabled={store.busy || !eligible.length}
+          disabled={disabled || !eligible.length}
           onPress={() => void save()}
           style={[
             styles.save,
-            { backgroundColor: colors.tint, opacity: store.busy || !eligible.length ? 0.5 : 1 },
+            { backgroundColor: colors.tint, opacity: disabled || !eligible.length ? 0.5 : 1 },
           ]}
         >
-          <Text style={{ color: 'white', fontWeight: '700' }}>
-            {store.busy ? '저장 중…' : `${eligible.length}곡 추가`}
-          </Text>
+          <Text style={{ color: foregroundColor(colors.tint), fontWeight: '700' }}>{action}</Text>
         </Pressable>
-      </View>
+      )}
+    </View>
+  );
+  if (!preset) {
+    return body;
+  }
+  return (
+    <PlaylistSheet title="곡 선택 추가" onClose={store.busy ? () => {} : onClose}>
+      {body}
     </PlaylistSheet>
   );
 }
 const styles = StyleSheet.create({
-  body: { padding: 22, gap: 14 },
+  body: { paddingHorizontal: 22, paddingVertical: 8, gap: 8, flexShrink: 1 },
   fill: { flex: 1 },
-  list: { paddingTop: 28, paddingBottom: 28 },
+  list: { paddingVertical: 12 },
+  back: { flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 44 },
   input: { minHeight: 48, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, fontSize: 15 },
   row: {
     minHeight: 64,
