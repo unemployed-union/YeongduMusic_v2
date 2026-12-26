@@ -2,7 +2,7 @@ import type { MusicProvider } from './contracts';
 import type { Song } from '@/types/music';
 import { createLibrarySyncTask } from './library-sync-task';
 import { librarySnapshotKey, readLibrarySnapshot, writeLibrarySnapshot } from './library-snapshots';
-import { reuseLibraryItems } from './library-policy';
+import { LIBRARY_REVALIDATE_MS, reuseLibraryItems } from './library-policy';
 import { recordLibraryRequest } from './library-statistics';
 import { createDeletionTracker, removeDeletedFutureSongs } from './catalog-deletions';
 
@@ -12,9 +12,31 @@ export function providerLibraryKey(provider: MusicProvider): string {
   const state = provider.getState();
   let selection: unknown = null;
   if (provider.id === 'drive' && Array.isArray(state.selection)) {
-    selection = state.selection.map((file: { id: string }) => file.id);
+    selection = state.selection
+      .map((file: unknown) =>
+        file && typeof file === 'object' && 'id' in file && typeof file.id === 'string'
+          ? file.id
+          : null,
+      )
+      .filter((id): id is string => id !== null);
   } else if (provider.id === 'jellyfin') {
     selection = state.selection ?? null;
+  } else if (
+    provider.id === 's3' &&
+    state.selection &&
+    typeof state.selection === 'object' &&
+    'prefix' in state.selection &&
+    typeof state.selection.prefix === 'string'
+  ) {
+    selection = state.selection.prefix;
+  } else if (
+    provider.id === 'mybox' &&
+    state.selection &&
+    typeof state.selection === 'object' &&
+    'folder' in state.selection &&
+    typeof state.selection.folder === 'string'
+  ) {
+    selection = state.selection.folder;
   }
   return librarySnapshotKey(provider.id, state.scope, selection);
 }
@@ -58,11 +80,24 @@ export function storedLibraryTask(provider: MusicProvider) {
         return fullAt;
       }
       if (snapshot && current()) {
-        provider.cache?.restore(snapshot.items, true);
+        const stale = Date.now() - snapshot.validatedAt >= LIBRARY_REVALIDATE_MS;
+        provider.cache?.restore(snapshot.items, stale);
         provider.cache?.restoreMetadata?.(snapshot.metadata);
         previousSongs = provider.getState().songs.filter((song) => song.source !== 'drive' || !song.drive.documentUri);
         deletions.baseline(previousSongs);
         fullAt = snapshot.validatedAt;
+        return fullAt;
+      }
+      if (!snapshot && current() && (provider.id === 's3' || provider.id === 'mybox')) {
+        const legacyKey = librarySnapshotKey(provider.id, provider.getState().scope, null);
+        const legacy = await readLibrarySnapshot(legacyKey).catch(() => null);
+        if (legacy && current()) {
+          provider.cache?.restore(legacy.items, true);
+          provider.cache?.restoreMetadata?.(legacy.metadata);
+          previousSongs = provider.getState().songs.filter((song) => song.source !== 'drive' || !song.drive.documentUri);
+          deletions.baseline(previousSongs);
+          return 0;
+        }
       }
       return fullAt;
     },
@@ -120,6 +155,7 @@ export function storedLibraryTask(provider: MusicProvider) {
           provider.cache?.restoreMetadata?.(metadata);
           provider.cache?.fail?.(error instanceof Error ? error.message : '목록 갱신에 실패했습니다. 다시 시도해 주세요.');
         }
+        recordLibraryRequest({ provider: provider.id, reason: 'catalog', kind: 'changes', duration: Date.now() - started, success: false });
         throw error;
       }
     } : undefined,

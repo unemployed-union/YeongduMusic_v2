@@ -90,7 +90,10 @@ exports.providerFixtures = (dependencies = {}, globals = {}) => {
     '@/services/music-providers/registry': registry,
     './registry': registry,
     '@/services/synology/repository': boundaries['@/services/synology/repository'],
-    '@/services/artwork/source': { resolveArtworkUri: async (uri) => uri },
+    '@/services/artwork/source': {
+      cachedResolvedArtworkUri: (uri) => (uri.startsWith('jellyfin-artwork:') ? null : uri),
+      resolveArtworkUri: async (uri) => uri,
+    },
     './source':
       dependencies['./source'] ??
       loadSource(

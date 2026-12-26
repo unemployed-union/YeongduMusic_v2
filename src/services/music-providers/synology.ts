@@ -27,7 +27,8 @@ export const synologyProvider: MusicProvider = {
   }),
   subscribe: (listener) => useAuthStore.subscribe(listener),
   bootstrap: () => useAuthStore.getState().bootstrap(),
-  songs: (page) => musicRepository().songs(page),
+  // The catalog commits one complete snapshot. Never mix old pages into a new scan.
+  songs: (page) => musicRepository({ cacheSongPages: false }).songs(page),
   refresh: async (signal) => {
     await musicRepository({ allowCachedFallback: false }).songs({ offset: 0, limit: 1, signal });
   },

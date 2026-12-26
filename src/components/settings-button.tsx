@@ -11,8 +11,7 @@ import { useLiquidGlass } from '@/theme/liquid-glass';
 export const SETTINGS_TAP_GAP_MS = 400;
 
 export function useSettingsAction(onOpen?: () => void) {
-  const access = useHiddenFeatureAccess();
-  const load = access.load;
+  const load = useHiddenFeatureAccess((state) => state.load);
   const sequence = useRef({
     taps: 0,
     timer: null as ReturnType<typeof setTimeout> | null,
@@ -41,6 +40,7 @@ export function useSettingsAction(onOpen?: () => void) {
       return;
     }
     Keyboard.dismiss();
+    const access = useHiddenFeatureAccess.getState();
     if (!access.ready || !access.enabled || !access.quickHideEnabled) {
       reset();
       openSettings();

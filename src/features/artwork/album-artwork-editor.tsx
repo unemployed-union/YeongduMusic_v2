@@ -4,6 +4,7 @@ import { Text } from '@/components/text';
 import { ScrollEdgeFade } from '@/components/scroll-edge-fade';
 import { AsyncState } from '@/components/async-state';
 import { PlaylistSheet } from '@/features/playlists/dialogs';
+import { providerForSong } from '@/services/music-providers/registry';
 import { useColors } from '@/theme/tokens';
 import { ArtworkEditor } from './artwork-editor';
 import type { Album, Song } from '@/types/music';
@@ -29,7 +30,7 @@ export function AlbumArtworkEditor({
   const working = useRef(false);
   const [busy, setBusy] = useState(false);
   // A mixed album can write supported sources while leaving read-only originals intact.
-  const song = songs.find((item) => item.source !== 'drive' && item.source !== 'mybox') ?? songs[0];
+  const song = songs.find((item) => !!providerForSong(item).fileWrite) ?? songs[0];
   const close = () => {
     if (!working.current) {
       onClose();

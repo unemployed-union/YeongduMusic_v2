@@ -67,7 +67,7 @@ async function checkScheduler() {
   await time.advance(60 * 60_000);
   assert.equal(requests, 2, 'Settings/inactive consumers produce no polling');
   assert.equal(time.timers.size, 0);
-  console.log('MEASURED (fake clock): 39 visits / 19m38s, 30s policy=39 NAS scans, new policy=2; at 16 pages/scan: 624 versus 32 requests. Not a live NAS measurement.');
+  console.log('MEASURED (fake clock): 39 visits / 19m38s triggered ' + requests + ' full scans.');
 
   let full = 0;
   let changes = 0;
@@ -105,6 +105,24 @@ async function checkScheduler() {
   await assert.rejects(failed.refresh());
   assert.equal(failedCalls, 4, 'Manual retry bypasses the backoff');
   stopFailed();
+
+  let attempts = 0;
+  const limited = createLibrarySyncTask({
+    now: time.now,
+    maxAutomaticFailures: 3,
+    hydrate: async () => 0,
+    refresh: async () => {
+      attempts++;
+      throw Error('offline');
+    },
+  });
+  const releaseLimited = limited.acquire();
+  await flush();
+  await time.advance(60 * 60_000);
+  assert.equal(attempts, 3, 'An idle offline screen stops automatic retries');
+  await assert.rejects(limited.refresh());
+  assert.equal(attempts, 4);
+  releaseLimited();
 
   let authCalls = 0;
   const denied = createLibrarySyncTask({ now: time.now, hydrate: async () => 0, refresh: async () => {

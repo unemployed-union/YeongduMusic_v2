@@ -88,7 +88,7 @@ export function PlayerTransportControls({
         style={ios && styles.secondaryControl}
         onPress={() => {
           playHaptic('playback');
-          void previous();
+          void previous().catch(() => {});
         }}
       >
         <Ionicons name="play-skip-back" size={SKIP_SIZE} color="white" />
@@ -123,7 +123,7 @@ export function PlayerTransportControls({
         style={ios && styles.secondaryControl}
         onPress={() => {
           playHaptic('playback');
-          void next();
+          void next().catch(() => {});
         }}
       >
         <Ionicons name="play-skip-forward" size={SKIP_SIZE} color="white" />

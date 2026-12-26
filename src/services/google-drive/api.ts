@@ -27,6 +27,7 @@ export async function driveJson(
         } catch {
           throw new DriveRequestError(
             'Google 인증 정보를 갱신할 수 없습니다. 설정에서 Google Drive를 다시 연결해 주세요.',
+            401,
           );
         }
       };

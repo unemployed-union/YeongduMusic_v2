@@ -158,7 +158,7 @@ async function main() {
     react: { useState: initial => { const slot = index++; if (!(slot in slots)) slots[slot] = initial; return [slots[slot], value => { slots[slot] = value; }]; } },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { View: 'View', Pressable: 'Button', StyleSheet: { create: value => value }, Platform: { OS: 'android' }, Keyboard: { dismiss() {} } },
-    '@/components/text': { Text: 'Text' }, '@/components/text-input': { TextInput: 'Input' }, '@/theme/tokens': { useColors: () => ({}) },
+    '@/components/text': { Text: 'Text' }, '@/components/text-input': { TextInput: 'Input' }, '@/theme/tokens': { useColors: () => ({ tint: '#007AFF' }) },
     '@/features/settings/settings-ui': { SettingsPage: 'Page', SettingsSection: 'Section' }, '@/stores/mybox': { useMyboxStore: () => uiState },
   }).MyboxSettings;
   const render = () => { index = 0; return Settings(); };

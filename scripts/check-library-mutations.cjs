@@ -196,6 +196,9 @@ async function checkPicker() {
       }
       return [slots[slot].value, next => { slots[slot].value = typeof next === 'function' ? next(slots[slot].value) : next; }];
     },
+    useDeferredValue(value) {
+      return value;
+    },
     useMemo(compute, dependencies) {
       const slot = cursor++;
       if (!slots[slot] || dependencies.some((value, index) => !Object.is(value, slots[slot].dependencies[index]))) {

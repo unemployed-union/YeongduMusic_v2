@@ -40,10 +40,11 @@ async function main() {
   const renderArtwork = props => expand(Artwork(props));
   const artworkProps = { item: { title: 'Song', artworkUrl: 'https://example.invalid/cover', palette: ['#123456', '#654321'] }, size: 45 };
   assert.equal(findAll(renderArtwork(artworkProps), 'Image').length, 0);
-  assert.deepEqual(findAll(Artwork(artworkProps), 'Gradient')[0].props.colors, ['#77466D', '#25345A']);
+  assert.deepEqual(findAll(renderArtwork(artworkProps), 'Gradient')[0].props.colors, ['#77466D', '#25345A']);
   await preferences.getState().setHideArtwork(false);
   assert.equal(findAll(renderArtwork(artworkProps), 'Image').length, 1);
-  assert.deepEqual(findAll(Artwork(artworkProps), 'Gradient')[0].props.colors, artworkProps.item.palette);
+  assert.equal(renderArtwork(artworkProps).props.style[1].backgroundColor, artworkProps.item.palette[0]);
+  assert.deepEqual(findAll(renderArtwork({ ...artworkProps, item: { ...artworkProps.item, artworkUrl: undefined } }), 'Gradient')[0].props.colors, artworkProps.item.palette);
   console.log('PASS: shared Artwork suppresses image requests and private palette in hidden mode, restores original artwork when shown.');
   const thumbnail = 'https://nas.invalid/webapi/AudioStation/cover.cgi?api=SYNO.AudioStation.Cover&method=getsongcover&version=3&id=track%26one&size=320&library=all&_sid=private%2Bsession&SynoToken=private%26token';
   const large = new URL(imageUrls.fullArtworkUrl(thumbnail)), small = new URL(thumbnail);
@@ -59,7 +60,8 @@ async function main() {
   image.props.onError();
   image = findAll(renderArtwork(playerProps), 'Image')[0];
   assert.equal(image.props.source.uri, thumbnail, 'A server rejecting the larger cover falls back to the working thumbnail');
-  assert.equal(image.props.onError, undefined, 'A failed fallback cannot loop requests');
+  image.props.onError();
+  assert.equal(findAll(renderArtwork(playerProps), 'Image').length, 0, 'A failed fallback removes Image instead of looping requests');
   assert.equal(new URL(findAll(renderArtwork({ ...playerProps, item: { artworkUrl: thumbnail.replace('track%26one', 'track-two') } }), 'Image')[0].props.source.uri).searchParams.get('size'), '1024', 'A previous cover failure cannot downgrade the next track');
   await preferences.getState().setHideArtwork(true);
   assert.equal(findAll(renderArtwork(playerProps), 'Image').length, 0, 'Hidden artwork never requests a large image');

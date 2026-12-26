@@ -153,7 +153,7 @@ assert.equal(nodes(keyboardTabs.props.screenLayout({ children: jsx('Screen', {})
 const settingsActions = [];
 const SettingsButton = renderModule('src/components/settings-button.tsx', { ...ui,
   react: { ...ui.react, useCallback: fn => fn, useEffect: () => {} },
-  '@/stores/hidden-feature-access': { useHiddenFeatureAccess: () => ({ ready: true, enabled: false, quickHideEnabled: true, load: async () => {} }) },
+  '@/stores/hidden-feature-access': { useHiddenFeatureAccess: Object.assign(() => ({ ready: true, enabled: false, quickHideEnabled: true, load: async () => {} }), { getState: () => ({ ready: true, enabled: false, quickHideEnabled: true, load: async () => {} }) }) },
   '@/features/hidden-music/quick-hide': { quickHide: async () => {} },
   '@/components/text': { Text: 'Text' },
   'react-native': { ...ui['react-native'], Keyboard: { dismiss: () => settingsActions.push('dismiss') } },

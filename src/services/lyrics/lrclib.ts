@@ -135,7 +135,7 @@ async function requestLyrics(
 
       nextRequestAt = Math.max(
         nextRequestAt,
-        Date.now() + (Number.isFinite(delay) ? Math.max(1000, delay) : 30000),
+        Date.now() + (Number.isFinite(delay) ? Math.min(3_600_000, Math.max(1000, delay)) : 30000),
       );
       throw new LyricsRequestError(
         'rate-limit',

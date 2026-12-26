@@ -13,7 +13,7 @@ import {
 } from '@/services/jellyfin/api';
 import { collectJellyfinItems, mapJellyfinSongs } from '@/services/jellyfin/library';
 import type { MusicLibrary, Song } from '@/types/music';
-import { cachePage, cachedPage } from '@/services/music-providers/cache';
+import { cachePage, cachedPage, clearLibraryCache } from '@/services/music-providers/cache';
 import { reuseLibraryItems } from '@/services/music-providers/library-policy';
 
 const KEY = 'yeongdu-jellyfin-session-v1';
@@ -101,9 +101,16 @@ export const useJellyfinStore = create<State>((set, get) => {
     const raw = await readPreference(selectionKey(session));
     let selectedLibraries: string[] | null = null;
     if (raw) {
-      const saved: unknown = JSON.parse(raw);
-      if (saved === null || (Array.isArray(saved) && saved.every((id) => typeof id === 'string'))) {
-        selectedLibraries = saved;
+      try {
+        const saved: unknown = JSON.parse(raw);
+        if (
+          saved === null ||
+          (Array.isArray(saved) && saved.every((id) => typeof id === 'string'))
+        ) {
+          selectedLibraries = saved;
+        }
+      } catch {
+        selectedLibraries = null;
       }
     }
     if (!current(generation)) {
@@ -228,6 +235,7 @@ export const useJellyfinStore = create<State>((set, get) => {
       set({ connection: null, songs: [], libraries: [], loaded: false, selectedLibraries: null });
       try {
         await save(generation, null);
+        void clearLibraryCache('jellyfin:').catch(() => {});
         if (previous) {
           await new JellyfinClient(previous)
             .request('Sessions/Logout', { method: 'POST' })

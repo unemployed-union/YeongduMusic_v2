@@ -59,15 +59,15 @@ export function MetadataWebOptions({
         setResults(candidates);
       }
     } catch (cause) {
-      if (mounted.current) {
+      if (mounted.current && !current.signal.aborted) {
         setError(cause instanceof Error ? cause.message : '웹 곡 정보를 찾지 못했습니다.');
       }
     } finally {
       controller.current = null;
       if (mounted.current) {
         setLoading(false);
-        onBusyChange(false);
       }
+      onBusyChange(false);
     }
   }
   return (

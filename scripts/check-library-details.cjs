@@ -251,7 +251,7 @@ function checkAlbumScreen(store, platform) {
     '@/components/async-state': { AsyncState: 'Async' }, '@/components/song-row': { SongRow: 'Song' }, '@/features/library/mock-repository': { mockAlbums: [] },
     '@/features/artwork/album-artwork-editor': { AlbumArtworkEditor: 'AlbumArtworkEditor' },
     '@/features/library/queries': { useAlbumSongs: () => ({ data: { items: songs, total: songs.length } }) }, '@/features/playback/play-and-open-player': { playAndOpenPlayer: async (queue, index) => { played.push({ queue, index }); } },
-    '@/stores/library-detail-preferences': { useLibraryDetailPreferences: () => store.getState() }, '@/stores/display-preferences': { useDisplayPreferences: selector => selector({ hideArtwork: hidden }) },
+    '@/stores/library-detail-preferences': { useLibraryDetailPreferences: selector => selector ? selector(store.getState()) : store.getState() }, '@/stores/display-preferences': { useDisplayPreferences: selector => selector({ hideArtwork: hidden }) },
     '@/features/library/use-album-colors': { useAlbumColors: (uri, p, value) => { enabled = value; return { colors: palette.DEFAULT_PLAYER_COLORS, ready: colorsReady }; } },
     '@/features/library/use-album-header': header.module,
   }).default;

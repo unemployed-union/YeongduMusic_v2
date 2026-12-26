@@ -2,6 +2,7 @@ import { Text } from '@/components/text';
 import { TextInput } from '@/components/text-input';
 import { SettingsPage, SettingsSection } from '@/features/settings/settings-ui';
 import { useColors } from '@/theme/tokens';
+import { foregroundColor } from '@/theme/appearance';
 import { Pressable, Switch, View } from 'react-native';
 import { useJellyfinSettings } from './use-jellyfin-settings';
 
@@ -99,7 +100,13 @@ export function JellyfinSettings() {
               opacity: store.busy ? 0.5 : 1,
             }}
           >
-            <Text style={{ color: 'white', textAlign: 'center', fontWeight: '700' }}>
+            <Text
+              style={{
+                color: foregroundColor(colors.tint),
+                textAlign: 'center',
+                fontWeight: '700',
+              }}
+            >
               {store.busy ? '연결 확인 중…' : '로그인'}
             </Text>
           </Pressable>

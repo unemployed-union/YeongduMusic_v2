@@ -30,13 +30,12 @@ export function SongRow({
   const [menuAnchor, setMenuAnchor] = useState<ActionMenuAnchor | null>(null);
   const [pressed, setPressed] = useState(false);
   const selected = menuAnchor !== null;
-  let rowBackgroundColor: string;
+  const locale = japaneseMetadataLocale(song.artist, song.albumArtist, song.album);
+  let rowBackgroundColor = 'transparent';
   if (selected) {
     rowBackgroundColor = colors.rowSelected;
   } else if (pressed) {
     rowBackgroundColor = colors.rowPressed;
-  } else {
-    rowBackgroundColor = 'transparent';
   }
   return (
     <View
@@ -77,7 +76,7 @@ export function SongRow({
         <View style={styles.text}>
           <Text
             variant="body"
-            textLocale={japaneseMetadataLocale(song.artist, song.albumArtist, song.album)}
+            textLocale={locale}
             musicTitle
             numberOfLines={largeText ? 2 : 1}
             style={[
@@ -91,7 +90,7 @@ export function SongRow({
           <Text
             variant="footnote"
             musicMetadata
-            textLocale={japaneseMetadataLocale(song.artist, song.albumArtist, song.album)}
+            textLocale={locale}
             numberOfLines={largeText ? 2 : 1}
             style={[styles.subtitle, { color: colors.muted }]}
           >
@@ -115,10 +114,7 @@ export function SongRow({
         <SongProperties
           song={song}
           anchor={menuAnchor}
-          onClose={() => {
-            setMenuAnchor(null);
-            setPressed(false);
-          }}
+          onClose={() => setMenuAnchor(null)}
         />
       )}
     </View>

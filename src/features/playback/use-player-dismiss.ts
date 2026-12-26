@@ -12,7 +12,12 @@ import {
 } from 'react-native-reanimated';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
-export function usePlayerDismiss(height: number, onDismiss: () => void, active = true) {
+export function usePlayerDismiss(
+  height: number,
+  onDismiss: () => void,
+  active = true,
+  backEnabled = active,
+) {
   const systemReducedMotion = useReducedMotion();
   const reducedMotion = Platform.OS === 'ios' && systemReducedMotion;
   const translationY = useSharedValue(height);
@@ -104,7 +109,7 @@ export function usePlayerDismiss(height: number, onDismiss: () => void, active =
 
   useFocusEffect(
     useCallback(() => {
-      if (!active) {
+      if (!backEnabled) {
         return;
       }
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -112,7 +117,7 @@ export function usePlayerDismiss(height: number, onDismiss: () => void, active =
         return true;
       });
       return () => subscription.remove();
-    }, [active, close]),
+    }, [backEnabled, close]),
   );
 
   const gesture = useMemo(

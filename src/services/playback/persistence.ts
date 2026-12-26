@@ -66,46 +66,83 @@ async function write(value: string | null): Promise<void> {
   }
 }
 
-function validSong(value: unknown): value is Song {
-  if (!value || typeof value !== 'object') {
-    return false;
-  }
-  const song = value as Partial<Song>;
+function isValidBaseSong(song: Partial<Song>): boolean {
   return (
     typeof song.id === 'string' &&
-    !!song.id &&
+    song.id.length > 0 &&
     typeof song.title === 'string' &&
     typeof song.artist === 'string' &&
     typeof song.album === 'string' &&
     typeof song.duration === 'number' &&
     Number.isFinite(song.duration) &&
-    song.duration >= 0 &&
-    ((song.source === 'jellyfin' &&
-      !!song.ref &&
-      song.ref.providerId === 'jellyfin' &&
-      typeof song.ref.accountScope === 'string' &&
-      typeof song.ref.remoteId === 'string') ||
-      song.source === 'nas' ||
-      song.source === undefined ||
-      (song.source === 'local' && !!song.local && typeof song.local.fileName === 'string') ||
-      (song.source === 'drive' &&
-        !!song.drive &&
-        typeof song.drive.fileId === 'string' &&
-        typeof song.drive.accountId === 'string') ||
-      (song.source === 's3' &&
-        !!song.s3 &&
-        typeof song.s3.key === 'string' &&
-        typeof song.s3.connectionId === 'string' &&
-        Number.isSafeInteger(song.s3.size) &&
-        song.s3.size > 0) ||
-      (song.source === 'mybox' &&
-        !!song.mybox &&
-        typeof song.mybox.fileId === 'string' &&
-        typeof song.mybox.fileName === 'string' &&
-        typeof song.mybox.connectionId === 'string' &&
-        typeof song.path === 'string' &&
-        Number.isSafeInteger(song.mybox.size) &&
-        song.mybox.size > 0))
+    song.duration >= 0
+  );
+}
+
+function isValidJellyfinSong(song: Partial<Song>): boolean {
+  return (
+    song.source === 'jellyfin' &&
+    !!song.ref &&
+    song.ref.providerId === 'jellyfin' &&
+    typeof song.ref.accountScope === 'string' &&
+    typeof song.ref.remoteId === 'string'
+  );
+}
+
+function isValidLocalSong(song: Partial<Song>): boolean {
+  return song.source === 'local' && !!song.local && typeof song.local.fileName === 'string';
+}
+
+function isValidDriveSong(song: Partial<Song>): boolean {
+  return (
+    song.source === 'drive' &&
+    !!song.drive &&
+    typeof song.drive.fileId === 'string' &&
+    typeof song.drive.accountId === 'string'
+  );
+}
+
+function isValidS3Song(song: Partial<Song>): boolean {
+  return (
+    song.source === 's3' &&
+    !!song.s3 &&
+    typeof song.s3.key === 'string' &&
+    typeof song.s3.connectionId === 'string' &&
+    Number.isSafeInteger(song.s3.size) &&
+    song.s3.size > 0
+  );
+}
+
+function isValidMyboxSong(song: Partial<Song>): boolean {
+  return (
+    song.source === 'mybox' &&
+    !!song.mybox &&
+    typeof song.mybox.fileId === 'string' &&
+    typeof song.mybox.fileName === 'string' &&
+    typeof song.mybox.connectionId === 'string' &&
+    typeof song.path === 'string' &&
+    Number.isSafeInteger(song.mybox.size) &&
+    song.mybox.size > 0
+  );
+}
+
+function validSong(value: unknown): value is Song {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  const song = value as Partial<Song>;
+  if (!isValidBaseSong(song)) {
+    return false;
+  }
+  if (song.source === undefined || song.source === 'nas') {
+    return true;
+  }
+  return (
+    isValidLocalSong(song) ||
+    isValidDriveSong(song) ||
+    isValidS3Song(song) ||
+    isValidMyboxSong(song) ||
+    isValidJellyfinSong(song)
   );
 }
 
@@ -231,15 +268,14 @@ function snapshot(): string | null {
         artworkOriginal: _original,
         ...song
       } = applySongArtwork(item, undefined, '');
+      const preservedArtwork = item.artworkUrl?.startsWith('jellyfin-artwork:')
+        ? { artworkUrl: item.artworkUrl }
+        : {};
+      const baseSong = { ...song, ...preservedArtwork };
       if (index === state.index && Number.isFinite(state.duration) && state.duration > 0) {
-        return { ...song, duration: state.duration } as Song;
+        return { ...baseSong, duration: state.duration } as Song;
       }
-      return {
-        ...song,
-        ...(item.artworkUrl?.startsWith('jellyfin-artwork:')
-          ? { artworkUrl: item.artworkUrl }
-          : {}),
-      } as Song;
+      return baseSong as Song;
     }),
     index: state.index,
     position: 0,

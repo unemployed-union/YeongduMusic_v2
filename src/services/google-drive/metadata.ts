@@ -6,12 +6,13 @@ import type { Song } from '@/types/music';
 import { validLoudness } from '@/services/loudness/gain';
 import { DriveRequestError, driveMediaUrl, type TokenProvider } from './api';
 import { readEmbeddedTags, type MusicTags } from './read-tags';
+import { libraryCacheWrites, openLibraryCache } from '@/services/music-providers/cache';
 
-let database: Promise<SQLite.SQLiteDatabase> | null = null;
+let schemaReady: Promise<SQLite.SQLiteDatabase> | null = null;
 let artworkSequence = 0;
 async function open() {
-  if (!database) {
-    database = SQLite.openDatabaseAsync('music-library.db')
+  if (!schemaReady) {
+    schemaReady = openLibraryCache()
       .then(async (db) => {
         await db.execAsync(
           'CREATE TABLE IF NOT EXISTS drive_metadata (cache_key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)',
@@ -19,11 +20,11 @@ async function open() {
         return db;
       })
       .catch((error: unknown) => {
-        database = null;
+        schemaReady = null;
         throw error;
       });
   }
-  return database;
+  return schemaReady;
 }
 function key(song: Song): string {
   if (song.source !== 'drive') {
@@ -232,22 +233,21 @@ async function readSong(song: Song, token: TokenProvider, external: AbortSignal)
   };
   try {
     check();
-    const result = await Promise.race([
-      aborted,
-      readEmbeddedTags(
-        song.drive.size!,
-        (start, end) =>
-          readDriveRange(
-            song.drive.fileId,
-            song.drive.size!,
-            start,
-            end,
-            cachedToken,
-            controller.signal,
-          ),
-        controller.signal,
-      ),
-    ]);
+    const tags = readEmbeddedTags(
+      song.drive.size!,
+      (start, end) =>
+        readDriveRange(
+          song.drive.fileId,
+          song.drive.size!,
+          start,
+          end,
+          cachedToken,
+          controller.signal,
+        ),
+      controller.signal,
+    );
+    tags.catch(() => {});
+    const result = await Promise.race([aborted, tags]);
     check();
     let artwork: string | undefined;
     if (result.picture) {
@@ -261,12 +261,14 @@ async function readSong(song: Song, token: TokenProvider, external: AbortSignal)
       });
     }
     check();
-    await (
-      await open()
-    ).runAsync(
-      'INSERT OR REPLACE INTO drive_metadata (cache_key, value) VALUES (?, ?)',
-      key(song),
-      JSON.stringify({ fields: result.fields, artwork, saved: Date.now() }),
+    const db = await open();
+    const payload = JSON.stringify({ fields: result.fields, artwork, saved: Date.now() });
+    await libraryCacheWrites.run(() =>
+      db.runAsync(
+        'INSERT OR REPLACE INTO drive_metadata (cache_key, value) VALUES (?, ?)',
+        key(song),
+        payload,
+      ),
     );
     check();
     return apply(song, result.fields, created);

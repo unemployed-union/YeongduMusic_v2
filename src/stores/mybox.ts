@@ -1,4 +1,6 @@
 import { createSerialQueue } from '@/services/async/serial-queue';
+import { deleteSecureValue, writeSecureValueWithRollback } from '@/services/preferences/secure-slot';
+import { clearLibraryCache } from '@/services/music-providers/cache';
 import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
@@ -32,7 +34,7 @@ type State = {
   bootstrap: () => Promise<void>;
   connect: (input: MyboxInput) => Promise<void>;
   disconnect: () => Promise<void>;
-  refresh: () => Promise<void>;
+  refresh: (signal?: AbortSignal) => Promise<void>;
   cancelLibrary: () => void;
   cancel: () => void;
   source: (song: Song, signal?: AbortSignal) => Promise<{ uri: string }>;
@@ -149,21 +151,23 @@ export const useMyboxStore = create<State>((set, get) => {
           return;
         }
         await exclusive(async () => {
-          if (!current(generation) || signal.aborted) {
-            return;
-          }
-          await SecureStore.setItemAsync(KEY, JSON.stringify(connection), {
-            keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
-          });
-          if (!current(generation)) {
-            await SecureStore.deleteItemAsync(KEY);
-          }
+          await writeSecureValueWithRollback(
+            KEY,
+            JSON.stringify(connection),
+            () => current(generation) && !signal.aborted,
+            { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK },
+          );
         });
         if (!current(generation) || signal.aborted) {
           return;
         }
         credentials = connection;
-        set({ connection: publicMyboxConnection(connection), songs });
+        set({
+          connection: publicMyboxConnection(connection),
+          songs,
+          validatedAt: Date.now(),
+          stale: false,
+        });
       } catch (error) {
         if (current(generation)) {
           set({ error: message(error) });
@@ -179,10 +183,9 @@ export const useMyboxStore = create<State>((set, get) => {
       try {
         supported();
         await exclusive(async () => {
-          if (current(generation)) {
-            await SecureStore.deleteItemAsync(KEY);
-          }
+          await deleteSecureValue(KEY, () => current(generation));
         });
+        void clearLibraryCache('mybox:').catch(() => {});
       } catch {
         if (current(generation)) {
           set({
@@ -199,6 +202,7 @@ export const useMyboxStore = create<State>((set, get) => {
     cancel: () => {
       request?.abort();
       request = null;
+      fullRequest = null;
       set({
         generation: get().generation + 1,
         ready: true,
@@ -215,7 +219,7 @@ export const useMyboxStore = create<State>((set, get) => {
         set({ loading: false });
       }
     },
-    refresh: () => {
+    refresh: (signal) => {
       if (fullRequest) {
         return fullRequest;
       }
@@ -228,6 +232,11 @@ export const useMyboxStore = create<State>((set, get) => {
         request?.abort();
         const task = new AbortController();
         request = task;
+        const abortFromCaller = () => task.abort();
+        signal?.addEventListener('abort', abortFromCaller, { once: true });
+        if (signal?.aborted) {
+          abortFromCaller();
+        }
         set({ loading: true, scanned: 0, error: null });
         try {
           const songs = await loadMyboxSongs(connection, task.signal, (scanned) => {
@@ -235,15 +244,26 @@ export const useMyboxStore = create<State>((set, get) => {
               set({ scanned });
             }
           });
+          if (signal?.aborted) {
+            throw new MyboxError('MYBOX 요청이 취소되었습니다.');
+          }
           if (current(generation) && request === task && !task.signal.aborted) {
-            set({ songs: reuseLibraryItems(get().songs, songs), validatedAt: Date.now(), stale: false });
+            set({
+              songs: reuseLibraryItems(get().songs, songs),
+              validatedAt: Date.now(),
+              stale: false,
+            });
           }
         } catch (error) {
+          if (signal?.aborted) {
+            throw new MyboxError('MYBOX 요청이 취소되었습니다.');
+          }
           if (current(generation) && request === task && !task.signal.aborted) {
             set({ error: message(error) });
             throw error;
           }
         } finally {
+          signal?.removeEventListener('abort', abortFromCaller);
           if (current(generation) && request === task) {
             request = null;
             set({ loading: false });
@@ -251,11 +271,13 @@ export const useMyboxStore = create<State>((set, get) => {
         }
       })();
       fullRequest = work;
-      void work.finally(() => {
-        if (fullRequest === work) {
-          fullRequest = null;
-        }
-      }).catch(() => {});
+      void work
+        .finally(() => {
+          if (fullRequest === work) {
+            fullRequest = null;
+          }
+        })
+        .catch(() => {});
       return work;
     },
     source,

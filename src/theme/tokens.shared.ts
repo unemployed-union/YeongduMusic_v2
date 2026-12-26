@@ -2,9 +2,11 @@ import { useColorScheme } from 'react-native';
 import { useThemePreferences } from '@/stores/theme-preferences';
 import { resolveThemeMode } from './mode';
 import { useAppearancePreferences } from '@/stores/appearance-preferences';
-import { appearanceColors } from './appearance';
+import { appearanceColors, type AppColors } from './appearance';
 
-export const palette = {
+export type { AppColors } from './appearance';
+
+export const palette: Record<'light' | 'dark', AppColors> = {
   light: {
     rowPressed: '#00000006',
     rowSelected: '#0000000D',
@@ -42,7 +44,6 @@ export const palette = {
     switchThumbDisabled: '#646773',
   },
 };
-export type AppColors = typeof palette.light;
 export function useAppColorScheme(): 'light' | 'dark' {
   const system = useColorScheme();
   const mode = useThemePreferences((state) => state.mode);

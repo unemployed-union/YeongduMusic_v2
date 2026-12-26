@@ -35,6 +35,7 @@ async function cached<T>(
   session: Session,
   generation: number,
   signal?: AbortSignal,
+  cachePages = true,
 ): Promise<Page<T>> {
   throwIfRequestCancelled(signal);
   try {
@@ -44,7 +45,9 @@ async function cached<T>(
     if (current.session !== session || current.generation !== generation) {
       throw new SynologyRequestError('cancelled', '목록 요청이 취소되었습니다.');
     }
-    await cachePage(key, result).catch(() => {});
+    if (cachePages) {
+      await cachePage(key, result).catch(() => {});
+    }
     throwIfRequestCancelled(signal);
     return result;
   } catch (error) {
@@ -62,7 +65,7 @@ async function cached<T>(
       await useAuthStore.getState().expire(session, generation);
       throw error;
     }
-    if (!allowCachedFallback) {
+    if (!cachePages || !allowCachedFallback) {
       throw error;
     }
     const previous = await cachedPage<T>(key).catch(() => null);
@@ -76,7 +79,8 @@ async function cached<T>(
 
 export function musicRepository({
   allowCachedFallback = true,
-}: { allowCachedFallback?: boolean } = {}): MusicRepository {
+  cacheSongPages = true,
+}: { allowCachedFallback?: boolean; cacheSongPages?: boolean } = {}): MusicRepository {
   const { mode, session, generation } = useAuthStore.getState();
   if (mode === 'mock') {
     return mockRepository;
@@ -99,6 +103,7 @@ export function musicRepository({
         session,
         generation,
         page.signal,
+        cacheSongPages,
       ),
     albums: (page) =>
       cached<Album>(

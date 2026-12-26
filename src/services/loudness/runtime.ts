@@ -20,6 +20,7 @@ type Item = {
   source: PlaybackSource;
   player: AudioEngine;
   started: boolean;
+  inspected: boolean;
   key?: string;
   info?: Loudness;
   phase?: keyof typeof notes;
@@ -47,6 +48,7 @@ function prepare(item: Item) {
   const { song, source } = item;
   item.info = validLoudness(song.loudness) ? song.loudness : undefined;
   item.phase = undefined;
+  item.inspected = false;
   item.key = undefined;
   if (source.uri && item.info?.track === undefined) {
     try {
@@ -80,7 +82,7 @@ function refresh() {
 
 function open(song: Song, source: PlaybackSource, player: AudioEngine) {
   close();
-  current = { song, source, player, started: false };
+  current = { song, source, player, started: false, inspected: false };
   if (!useLoudness.getState().preferences.enabled) {
     return 1;
   }
@@ -98,6 +100,7 @@ async function inspect(item: Item, uri: string, signal: AbortSignal) {
   const stored = cached(key);
   if (stored) {
     item.info = { ...stored, ...item.info };
+    item.inspected = true;
     refresh();
     return;
   }
@@ -110,6 +113,7 @@ async function inspect(item: Item, uri: string, signal: AbortSignal) {
   }
   if (device && cacheKey(song, uri) !== key) {
     item.phase = 'unavailable';
+    item.inspected = true;
     refresh();
     return;
   }
@@ -120,10 +124,14 @@ async function inspect(item: Item, uri: string, signal: AbortSignal) {
       await remember(key, tags);
     }
     if (tags.track !== undefined) {
+      if (active()) {
+        item.inspected = true;
+      }
       return;
     }
   }
   if (!device || !analyzer || !key) {
+    item.inspected = true;
     return;
   }
   const id = ++sequence;
@@ -146,6 +154,7 @@ async function inspect(item: Item, uri: string, signal: AbortSignal) {
       // Never change gain partway through a song as a consequence of decoding.
       item.phase = 'ready';
     }
+    item.inspected = true;
     refresh();
   } finally {
     signal.removeEventListener('abort', stop);
@@ -167,6 +176,7 @@ function start() {
     useLoudness.getState().preferences.enabled &&
     !job &&
     !item.phase &&
+    !item.inspected &&
     item.info?.track === undefined;
   if (!needsInfo || !item.source.uri || Platform.OS === 'web') {
     return;
@@ -176,12 +186,18 @@ function start() {
   }
   const request = new AbortController();
   job = request;
-  void inspect(item, item.source.uri, request.signal).catch(() => {
-    if (!request.signal.aborted && current === item) {
-      item.phase = 'error';
-      refresh();
-    }
-  });
+  void inspect(item, item.source.uri, request.signal)
+    .catch(() => {
+      if (!request.signal.aborted && current === item) {
+        item.phase = 'error';
+        refresh();
+      }
+    })
+    .finally(() => {
+      if (job === request) {
+        job = undefined;
+      }
+    });
 }
 
 useLoudness.subscribe(({ preferences }, previous) => {

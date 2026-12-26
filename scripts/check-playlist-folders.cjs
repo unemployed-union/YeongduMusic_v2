@@ -82,6 +82,9 @@ function fixture(platform, creating = false) {
     useRef(value) {
       return react.useState(() => ({ current: value }))[0];
     },
+    useDeferredValue(value) {
+      return value;
+    },
     useMemo(fn, deps) {
       const slot = cursor++;
       if (!slots[slot] || deps.some((value, i) => slots[slot].deps[i] !== value)) {

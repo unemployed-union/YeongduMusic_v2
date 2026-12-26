@@ -113,24 +113,24 @@ function Navigation() {
   useEffect(() => {
     void loadArtwork();
   }, [loadArtwork]);
+  const allReady =
+    systemSettingsReady &&
+    ready &&
+    displayReady &&
+    menuReady &&
+    metadataReady &&
+    artworkReady &&
+    themeReady &&
+    blurReady &&
+    appearanceReady;
   usePlaybackRecovery({
-    ready: ready && metadataReady && artworkReady && themeReady && systemSettingsReady,
+    ready: allReady,
     privacyReady: privacy.ready,
     privacyScope: privacy.scope,
     scope,
     ...recovery,
   });
-  if (
-    !systemSettingsReady ||
-    !ready ||
-    !displayReady ||
-    !menuReady ||
-    !metadataReady ||
-    !artworkReady ||
-    !themeReady ||
-    !blurReady ||
-    !appearanceReady
-  ) {
+  if (!allReady) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.background }}>
         <ActivityIndicator color={colors.tint} />

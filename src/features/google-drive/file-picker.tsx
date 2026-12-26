@@ -1,6 +1,7 @@
 import { Text } from '@/components/text';
 import { PlaylistSheet } from '@/features/playlists/dialogs';
 import { useColors } from '@/theme/tokens';
+import { foregroundColor } from '@/theme/appearance';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
 import { useDriveFilePicker } from './use-drive-file-picker';
@@ -70,9 +71,11 @@ export function DriveFilePicker({ onClose }: { onClose: () => void }) {
           }}
         >
           {saving ? (
-            <ActivityIndicator color="white" />
+            <ActivityIndicator color={foregroundColor(colors.tint)} />
           ) : (
-            <Text style={{ color: 'white', fontWeight: '700' }}>선택 목록 저장</Text>
+            <Text style={{ color: foregroundColor(colors.tint), fontWeight: '700' }}>
+              선택 목록 저장
+            </Text>
           )}
         </Pressable>
       </View>

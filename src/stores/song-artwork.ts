@@ -88,7 +88,8 @@ export const useSongArtworkStore = create<State>((set, get) => {
         if (allowed && !allowed()) {
           throw new Error('앨범아트 수정이 취소되었습니다. 곡 메뉴에서 다시 열어 주세요.');
         }
-        const patches = { ...get().patches };
+        const previousPatches = get().patches;
+        const patches = { ...previousPatches };
         for (const key of unique) {
           if (image === undefined) {
             delete patches[key];
@@ -101,10 +102,20 @@ export const useSongArtworkStore = create<State>((set, get) => {
         }
         await write(patches);
         if (allowed && !allowed()) {
-          await write(get().patches);
+          await write(previousPatches);
           throw new Error('앨범아트 수정이 취소되었습니다.');
         }
         set({ patches, error: null });
+        if (Platform.OS !== 'web') {
+          await import('@/services/artwork/files')
+            .then((mod) =>
+              mod.cleanupRemovedArtwork?.(
+                Object.values(previousPatches),
+                Object.values(patches),
+              ),
+            )
+            .catch(() => {});
+        }
       });
 
       try {

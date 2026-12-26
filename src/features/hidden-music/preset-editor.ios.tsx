@@ -25,7 +25,7 @@ import { folderNavigationRows, indexFolderTree, parentFolderPath } from './folde
 import { usePresetEditor, type PresetEditorProps } from './use-preset-editor';
 
 export function PresetEditor(props: PresetEditorProps) {
-  const state = usePresetEditor(props.preset, props.songs);
+  const state = usePresetEditor(props.preset, props.songs, { includeFolderTreeRows: false });
   const colors = useColors();
   const { presetFolder } = useLocalSearchParams<{ presetFolder?: string }>();
   const currentPath = typeof presetFolder === 'string' ? presetFolder : '';

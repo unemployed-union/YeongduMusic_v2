@@ -18,7 +18,7 @@ import { metadataKey } from '@/features/metadata/rules';
 import { searchArtwork, type ArtworkCandidate } from '@/services/artwork/search';
 import { albumArtworkTargets, artworkTargets, artworkUri } from './rules';
 import { ArtworkPreview } from './artwork-preview';
-import type { Page, Song } from '@/types/music';
+import type { Song } from '@/types/music';
 
 type ArtworkOperation = 'pick' | 'search' | 'apply' | 'reset';
 
@@ -116,7 +116,8 @@ export function ArtworkEditor({
     ),
   ];
   const fileTargets = targetSongs.filter((item) => !!providerForSong(item).fileWrite);
-  const cloudFileWriteBlocked = !providerForSong(song).fileWrite;
+  const cloudFileWriteBlocked =
+    albumSongs || wholeAlbum ? fileTargets.length === 0 : !providerForSong(song).fileWrite;
   const fileUnavailable = cloudFileWriteBlocked
     ? fileWriteDescription(song)
     : (fileTargets
@@ -196,8 +197,8 @@ export function ArtworkEditor({
       if (mounted.current) {
         setOperation(null);
         setProgress(null);
-        onBusyChange(false);
       }
+      onBusyChange(false);
     }
   }
   async function applySelection(signal: AbortSignal, allowed: () => boolean) {
@@ -249,27 +250,12 @@ export function ArtworkEditor({
             () => allowed() && targetsVisible(),
           );
           written++;
-          if (!target.source || target.source === 'nas') {
-            const { markNasLibraryDirty } = await import('@/services/music-providers/nas-library-task');
-            markNasLibraryDirty();
-          } else {
-            const { markStoredLibraryDirty } = await import('@/services/music-providers/stored-library-task');
-            markStoredLibraryDirty(target.source);
-          }
+          const { commitWrittenSongToLibrary } = await import(
+            '@/services/music-providers/library-tasks'
+          );
+          commitWrittenSongToLibrary(queryClient, identity, result.song);
           if (!allowed()) {
             throw new Error('파일 저장 적용이 취소되었습니다.');
-          }
-          if (!target.source || target.source === 'nas') {
-            queryClient.setQueryData<Page<Song>>(['song-library', identity], (page) =>
-              page
-                ? {
-                    ...page,
-                    items: page.items.map((item) =>
-                      item.id === result.song.id ? result.song : item,
-                    ),
-                  }
-                : page,
-            );
           }
           // Publish each confirmed file write separately; bulk writes cannot be atomic across storage services.
           const targetKey = metadataKey(target, scope)!;

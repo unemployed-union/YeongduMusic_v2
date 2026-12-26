@@ -1,6 +1,7 @@
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/text';
 import { useColors } from '@/theme/tokens';
+import { foregroundColor } from '@/theme/appearance';
 
 export function AsyncState({
   loading,
@@ -44,7 +45,9 @@ export function AsyncState({
               { backgroundColor: colors.tint },
             ]}
           >
-            <Text style={styles.retryText}>다시 시도</Text>
+            <Text style={[styles.retryText, { color: foregroundColor(colors.tint) }]}>
+              다시 시도
+            </Text>
           </Pressable>
         )}
       </View>

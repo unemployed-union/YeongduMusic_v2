@@ -15,6 +15,7 @@ import { visiblePlaylists } from '@/features/playlists/rules';
 import { usePlaylistStore } from '@/stores/playlists';
 import { useHiddenMusicStore } from '@/stores/hidden-music';
 import { useColors } from '@/theme/tokens';
+import { foregroundColor } from '@/theme/appearance';
 import { useLiquidGlass } from '@/theme/liquid-glass';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from 'expo-router/react-navigation';
@@ -30,21 +31,29 @@ export default function PlaylistsScreen() {
   const { width, height, fontScale } = useWindowDimensions();
   const nativeHeader = Platform.OS === 'ios' && !workspaceLayout(width, height, fontScale).expanded;
   const colors = useColors();
-  const store = usePlaylistStore();
-  const privacy = useHiddenMusicStore();
-  const scope = privacy.scope;
+  const playlistPresets = usePlaylistStore((state) => state.profile.presets);
+  const playlistReady = usePlaylistStore((state) => state.ready);
+  const playlistScope = usePlaylistStore((state) => state.scope);
+  const playlistBusy = usePlaylistStore((state) => state.busy);
+  const playlistError = usePlaylistStore((state) => state.error);
+  const loadPlaylists = usePlaylistStore((state) => state.load);
+  const createPreset = usePlaylistStore((state) => state.createPreset);
+  const privacyReady = useHiddenMusicStore((state) => state.ready);
+  const scope = useHiddenMusicStore((state) => state.scope);
+  const hiddenPlaylistIds = useHiddenMusicStore((state) => state.profile.hiddenPlaylistIds);
   const [creating, setCreating] = useState(false);
-  const loading = !privacy.ready || !store.ready || store.scope !== scope;
-  const loadingContent = store.error ? (
+  const loading = !privacyReady || !playlistReady || playlistScope !== scope;
+  const loadingContent = playlistError ? (
     <View style={styles.center}>
-      <Text style={{ color: colors.text }}>{store.error}</Text>
-      <Pressable style={styles.button} onPress={() => void store.load(scope)}>
+      <Text style={{ color: colors.text }}>{playlistError}</Text>
+      <Pressable style={styles.button} onPress={() => void loadPlaylists(scope)}>
         <Text style={{ color: colors.tint }}>다시 불러오기</Text>
       </Pressable>
     </View>
   ) : (
     <ListLoading />
   );
+  const primaryTextColor = foregroundColor(colors.tint);
   return (
     <View
       style={[
@@ -65,7 +74,7 @@ export default function PlaylistsScreen() {
         <>
           <TabScrollEdgeFade topEnabled={!nativeHeader}>
             <FlatList
-              data={visiblePlaylists(store.profile.presets, privacy.profile.hiddenPlaylistIds)}
+              data={visiblePlaylists(playlistPresets, hiddenPlaylistIds)}
               keyExtractor={(item) => item.id}
               contentContainerStyle={[styles.list, nativeHeader && styles.nativeList]}
               ListFooterComponent={<ServerPlaylists />}
@@ -73,7 +82,7 @@ export default function PlaylistsScreen() {
                 <View>
                   <Pressable
                     accessibilityRole="button"
-                    disabled={store.busy}
+                    disabled={playlistBusy}
                     onPress={() => setCreating(true)}
                     style={[
                       styles.create,
@@ -81,8 +90,10 @@ export default function PlaylistsScreen() {
                       glass.supported && { borderRadius: 26, minHeight: 52 },
                     ]}
                   >
-                    <Ionicons name="add" size={22} color="white" />
-                    <Text style={styles.createText}>플레이리스트 만들기</Text>
+                    <Ionicons name="add" size={22} color={primaryTextColor} />
+                    <Text style={[styles.createText, { color: primaryTextColor }]}>
+                      플레이리스트 만들기
+                    </Text>
                   </Pressable>
                   <Text
                     accessibilityLabel={description}
@@ -133,7 +144,7 @@ export default function PlaylistsScreen() {
             <PlaylistNameDialog
               title="플레이리스트 만들기"
               onClose={() => setCreating(false)}
-              onSave={(name) => store.createPreset(name)}
+              onSave={(name) => createPreset(name)}
               renderSongPicker={(name) => (
                 <PlaylistSongPicker newName={name} onClose={() => setCreating(false)} />
               )}

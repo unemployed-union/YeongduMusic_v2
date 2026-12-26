@@ -4,7 +4,12 @@ import { Sha256 } from '@aws-crypto/sha256-js';
 import type { Song } from '@/types/music';
 
 const API = 'https://open-api.mybox.naver.com/v1';
-export class MyboxError extends CloudRequestError {}
+export class MyboxError extends CloudRequestError {
+  constructor(message: string, status?: number) {
+    super(message, status);
+    this.name = 'MyboxError';
+  }
+}
 export type MyboxInput = { token: string; folder?: string };
 export type MyboxConnection = { id: string; token: string; folder: string };
 export type MyboxPublicConnection = Pick<MyboxConnection, 'id' | 'folder'>;

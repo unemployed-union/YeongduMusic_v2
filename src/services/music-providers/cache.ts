@@ -51,7 +51,11 @@ export async function cachedPage<T>(key: string): Promise<Page<T> | null> {
   if (!row) {
     return null;
   }
-  return { ...(JSON.parse(row.value) as Page<T>), stale: true };
+  try {
+    return { ...(JSON.parse(row.value) as Page<T>), stale: true };
+  } catch {
+    return null;
+  }
 }
 export async function clearLibraryCache(prefix?: string): Promise<void> {
   if (Platform.OS === 'web') {
@@ -61,9 +65,14 @@ export async function clearLibraryCache(prefix?: string): Promise<void> {
   await libraryCacheWrites.run(async () => {
     if (prefix) {
       await db.runAsync('DELETE FROM pages WHERE substr(key, 1, ?) = ?', prefix.length, prefix);
-      if (prefix === 'nas:') {
-        const snapshotPrefix = '[1,"nas",';
-        await db.runAsync('DELETE FROM library_snapshots WHERE substr(key, 1, ?) = ?', snapshotPrefix.length, snapshotPrefix);
+      if (prefix.endsWith(':')) {
+        const providerId = prefix.slice(0, -1);
+        const snapshotPrefix = `[1,${JSON.stringify(providerId)},`;
+        await db.runAsync(
+          'DELETE FROM library_snapshots WHERE substr(key, 1, ?) = ?',
+          snapshotPrefix.length,
+          snapshotPrefix,
+        );
       }
     } else {
       await db.runAsync('DELETE FROM pages');

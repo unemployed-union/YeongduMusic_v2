@@ -63,8 +63,12 @@ export function applyArtworkLibrary(
   scope: string | null,
   baseUri: string,
 ): Page<Song> {
+  const hasPatches = Object.keys(patches).length > 0;
   let changed = false;
   const items = page.items.map((song) => {
+    if (!hasPatches && !song.artworkOriginal) {
+      return song;
+    }
     const key = metadataKey(song, scope);
     const next = applySongArtwork(song, key ? patches[key] : undefined, baseUri);
     changed ||= next !== song;

@@ -502,9 +502,12 @@ export const useGoogleDriveStore = create<State>((set, get) => {
     },
   };
 });
-export async function driveSource(song: Song, refreshToken = false) {
+export async function driveSource(song: Song, refreshToken = false, signal?: AbortSignal) {
   if (song.source !== 'drive') {
     throw new Error('Google Drive 곡이 아닙니다.');
+  }
+  if (signal?.aborted) {
+    throw new Error('Google Drive 요청이 취소되었습니다.');
   }
   if (song.drive.documentUri) {
     return (await import('@/stores/drive-documents')).driveDocumentSource(song);
@@ -522,13 +525,20 @@ export async function driveSource(song: Song, refreshToken = false) {
     useGoogleDriveStore.getState().accessToken(accountId, rejected);
   if (refreshToken) {
     await token(await token());
+    if (signal?.aborted) {
+      throw new Error('Google Drive 요청이 취소되었습니다.');
+    }
   }
   const info = await driveJson(
     'https://www.googleapis.com/drive/v3/files/' +
       encodeURIComponent(fileId) +
       '?fields=id,trashed,capabilities(canDownload)',
     token,
+    signal,
   );
+  if (signal?.aborted) {
+    throw new Error('Google Drive 요청이 취소되었습니다.');
+  }
   if (!info || typeof info !== 'object' || !('id' in info) || info.id !== fileId) {
     throw new Error('Google Drive 파일 정보를 확인할 수 없습니다.');
   }
@@ -543,6 +553,9 @@ export async function driveSource(song: Song, refreshToken = false) {
     throw new Error('Google Drive 파일이 삭제되었거나 다운로드 권한이 없습니다.');
   }
   const accessToken = await token();
+  if (signal?.aborted) {
+    throw new Error('Google Drive 요청이 취소되었습니다.');
+  }
   if (!selected()) {
     throw new Error('Google 계정 또는 선택한 음악 파일이 변경되었습니다. 다시 곡을 선택해 주세요.');
   }

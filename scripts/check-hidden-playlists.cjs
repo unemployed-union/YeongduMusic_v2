@@ -67,7 +67,7 @@ const uiModules = {
   '@/features/settings/quick-hide-settings': { QuickHideSettings: 'QuickHideSettings' },
   '@/components/artwork': { Artwork: 'Artwork' }, '@/components/async-state': { AsyncState: 'AsyncState' },
   '@/theme/tokens': { useColors: () => colors }, '@/stores/hidden-music': { useHiddenMusicStore: selectPrivacy },
-  '@/stores/playlists': { usePlaylistStore: () => playlistState },
+  '@/stores/playlists': { usePlaylistStore: selector => selector ? selector(playlistState) : playlistState },
   '@/stores/hidden-feature-access': { useHiddenFeatureAccess: selector => selector ? selector(featureAccess) : featureAccess },
   '@/features/playlists/rules': playlistRules, './rules': playlistRules,
   '@/features/playlists/dialogs': { PlaylistNameDialog: 'PlaylistNameDialog' },

@@ -50,7 +50,7 @@ const state = { queue, index: 0, playing: true, buffering: false, error: null, s
 const seekRequests = [];
 let playOnSeek = false;
 Object.assign(modules, {
-  react: { useRef: initial => activeSlots[cursor++] ??= { current: initial }, useCallback: fn => fn, useState: initial => {
+  react: { useRef: initial => activeSlots[cursor++] ??= { current: initial }, useCallback: fn => fn, useMemo: fn => fn(), useState: initial => {
     const index = cursor++; if (!(index in activeSlots)) activeSlots[index] = initial;
     const owner = activeSlots;
     return [owner[index], value => { owner[index] = typeof value === 'function' ? value(owner[index]) : value; }];

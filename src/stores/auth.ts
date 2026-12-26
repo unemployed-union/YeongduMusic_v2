@@ -145,7 +145,8 @@ export const useAuthStore = create<AuthState>((set, get) => {
           return;
         }
         const session = get().session!;
-        await new SynologyClient(session).checkSession();
+        // Login already verified Album and Artist. Restored catalogs use Song.list only.
+        await new SynologyClient(session).checkSession(undefined, 'songs');
         if (isCurrent(generation)) {
           set({
             ready: true,

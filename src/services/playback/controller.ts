@@ -45,6 +45,7 @@ let finishing = false;
 let checkingSession = false;
 let checkedGeneration = -1;
 let recoveredCloudGeneration = -1;
+let stableSince: number | null = null;
 const sectionRepeat = createSectionRepeatController({
   getLoadedSongId: () => loadedSongId,
   getGeneration: () => generation,
@@ -219,6 +220,48 @@ async function checkPlaybackSession(): Promise<void> {
   }
 }
 
+function isNasTrackHidden(song: Song): boolean {
+  if (!isNasSong(song)) {
+    return false;
+  }
+  const privacy = useHiddenMusicStore.getState();
+  const auth = useAuthStore.getState();
+  const nasReady = privacy.ready && privacy.scope === privacyScope(auth.mode, auth.session);
+  if (!nasReady) {
+    return true;
+  }
+  return hiddenMatcher(privacy.profile.presets)(song);
+}
+
+function syncMeasuredDuration(current: Song | undefined, statusDuration: number): void {
+  if (!current || loadedSongId !== current.id || !(statusDuration > 0)) {
+    return;
+  }
+  if (
+    current.source !== 'local' &&
+    current.source !== 's3' &&
+    current.source !== 'mybox' &&
+    current.source !== 'drive'
+  ) {
+    return;
+  }
+  if (Math.abs(current.duration - statusDuration) <= 0.5) {
+    return;
+  }
+  usePlaybackStore.setState((state) => ({
+    queue: state.queue.map((song, index) =>
+      index === state.index ? { ...song, duration: statusDuration } : song,
+    ),
+  }));
+  if (current.source === 'local') {
+    void import('@/stores/local-music')
+      .then(({ useLocalMusicStore }) =>
+        useLocalMusicStore.getState().recordDuration(current.id, statusDuration),
+      )
+      .catch(() => {});
+  }
+}
+
 function activeEngine(): AudioEngine {
   if (!engine) {
     const state = usePlaybackStore.getState();
@@ -232,6 +275,14 @@ function activeEngine(): AudioEngine {
       }
       if (status.playing && !status.buffering && !status.error) {
         normalization.start();
+        if (stableSince === null) {
+          stableSince = status.position;
+        } else if (status.position - stableSince >= 30) {
+          recoveredCloudGeneration = -1;
+          checkedGeneration = -1;
+        }
+      } else {
+        stableSince = null;
       }
       usePlaybackStore.getState().setStatus({
         playing: status.playing,
@@ -241,35 +292,7 @@ function activeEngine(): AudioEngine {
         error: status.error,
       });
       const current = usePlaybackStore.getState().queue[usePlaybackStore.getState().index];
-      if (
-        current?.source === 'local' &&
-        loadedSongId === current.id &&
-        status.duration > 0 &&
-        Math.abs(current.duration - status.duration) > 0.5
-      ) {
-        usePlaybackStore.setState((state) => ({
-          queue: state.queue.map((song, index) =>
-            index === state.index ? { ...song, duration: status.duration } : song,
-          ),
-        }));
-        void import('@/stores/local-music')
-          .then(({ useLocalMusicStore }) =>
-            useLocalMusicStore.getState().recordDuration(current.id, status.duration),
-          )
-          .catch(() => {});
-      }
-      if (
-        (current?.source === 's3' || current?.source === 'mybox') &&
-        loadedSongId === current.id &&
-        status.duration > 0 &&
-        Math.abs(current.duration - status.duration) > 0.5
-      ) {
-        usePlaybackStore.setState((state) => ({
-          queue: state.queue.map((song, index) =>
-            index === state.index ? { ...song, duration: status.duration } : song,
-          ),
-        }));
-      }
+      syncMeasuredDuration(current, status.duration);
       if (checkSleepTimer()) {
         return;
       }
@@ -323,6 +346,7 @@ async function loadIndex(
   sourceRequest = new AbortController();
   sectionRepeat.resetPending();
   pendingSavedPosition = 0;
+  stableSince = null;
   if (!options.preserve) {
     state.setQueue(state.queue, index);
   }
@@ -343,20 +367,26 @@ async function loadIndex(
       void source.release?.().catch(() => {});
       return;
     }
+    const latestState = usePlaybackStore.getState();
+    const currentSong = latestState.queue[latestState.index];
+    if (!currentSong || currentSong.id !== song.id) {
+      void source.release?.().catch(() => {});
+      return;
+    }
     loadedSource = source;
-    loadedSongId = song.id;
-    const currentSong = usePlaybackStore.getState().queue[index];
+    loadedSongId = currentSong.id;
     state.setStatus({ lossless: isLosslessPlayback(currentSong, source) });
     const player = activeEngine();
     const volume = normalization.open(currentSong, source, player);
     await player.load(source, currentSong, initialPosition, volume);
     if (currentSong.artworkUrl) {
-      void resolveArtworkUri(currentSong.artworkUrl)
+      const requestedArtworkUrl = currentSong.artworkUrl;
+      void resolveArtworkUri(requestedArtworkUrl)
         .then((uri) => {
-          if (currentGeneration === generation && uri !== currentSong.artworkUrl) {
+          if (currentGeneration === generation && uri !== requestedArtworkUrl) {
             usePlaybackStore.setState((latest) => ({
-              queue: latest.queue.map((item, itemIndex) =>
-                itemIndex === index && item.artworkUrl === currentSong.artworkUrl
+              queue: latest.queue.map((item) =>
+                item.id === currentSong.id && item.artworkUrl === requestedArtworkUrl
                   ? { ...item, artworkUrl: uri }
                   : item,
               ),
@@ -368,8 +398,9 @@ async function loadIndex(
     if (currentGeneration !== generation) {
       return;
     }
-    const latest = usePlaybackStore.getState().queue[index];
-    if (latest && latest !== currentSong) {
+    const updatedState = usePlaybackStore.getState();
+    const latest = updatedState.queue[updatedState.index];
+    if (latest && latest.id === currentSong.id && latest !== currentSong) {
       try {
         engine?.updateMetadata?.(latest);
       } catch {
@@ -379,6 +410,8 @@ async function loadIndex(
   } catch (error) {
     if (currentGeneration === generation) {
       releaseSource();
+      loadedSongId = null;
+      pendingSavedPosition = Number.isFinite(initialPosition) ? Math.max(0, initialPosition) : 0;
       engine?.pause();
       state.setStatus({
         buffering: false,
@@ -432,32 +465,20 @@ export async function playQueue(queue: Song[], index = 0, albumQueue = false): P
   if (!queue.length || !queue[index] || checkSleepTimer(false, true)) {
     return;
   }
-  const privacy = useHiddenMusicStore.getState();
-  const auth = useAuthStore.getState();
-  const nasReady = privacy.ready && privacy.scope === privacyScope(auth.mode, auth.session);
-  const match = hiddenMatcher(privacy.profile.presets);
-  const hidden = (song: Song) => isNasSong(song) && (!nasReady || match(song));
-  if (hidden(queue[index])) {
+  if (isNasTrackHidden(queue[index])) {
     return;
   }
   const { queue: visible, index: selected } = filterPlaybackQueue(
     queue,
     index,
-    (song) => !hidden(song),
+    (song) => !isNasTrackHidden(song),
   );
   usePlaybackStore.getState().setQueue(visible.map(currentMetadata), selected);
   usePlaybackStore.setState({ albumQueue });
   await loadIndex(selected);
 }
 export async function enqueue(song: Song): Promise<void> {
-  const privacy = useHiddenMusicStore.getState();
-  const auth = useAuthStore.getState();
-  if (
-    isNasSong(song) &&
-    (privacy.scope !== privacyScope(auth.mode, auth.session) ||
-      !privacy.ready ||
-      hiddenMatcher(privacy.profile.presets)(song))
-  ) {
+  if (isNasTrackHidden(song)) {
     return;
   }
   const state = usePlaybackStore.getState();
@@ -555,8 +576,7 @@ export async function next(fromEnd = false): Promise<void> {
     return;
   }
   if (fromEnd && state.repeat === 'one') {
-    await seek(0);
-    activeEngine().play();
+    await seek(0, true);
     return;
   }
   let index = state.index + 1;
@@ -570,13 +590,10 @@ export async function next(fromEnd = false): Promise<void> {
     if (state.repeat === 'all') {
       index = 0;
     } else {
-      activeEngine().pause();
-      const reloadRequired = loadedSource?.seekMode === 'reload';
+      engine?.pause();
       releaseSource();
-      if (reloadRequired) {
-        loadedSongId = null;
-        pendingSavedPosition = 0;
-      }
+      loadedSongId = null;
+      pendingSavedPosition = 0;
       state.setStatus({ playing: false, position: state.duration });
       return;
     }
@@ -617,6 +634,7 @@ export function stopPlayback(): void {
   sectionRepeat.resetPending();
   loadedSongId = null;
   pendingSavedPosition = 0;
+  stableSince = null;
   engine?.pause();
   engine?.release();
   engine = null;

@@ -12,7 +12,9 @@ import { privacyScope } from '@/features/hidden-music/rules';
 import { checkSleepTimer, reconcilePlaybackVisibility } from '@/services/playback/controller';
 
 export function useAppBootstrap() {
-  const { ready, mode, session } = useAuthStore();
+  const ready = useAuthStore((state) => state.ready);
+  const mode = useAuthStore((state) => state.mode);
+  const session = useAuthStore((state) => state.session);
   const displayReady = useDisplayPreferences((state) => state.ready);
   const loadDisplayPreferences = useDisplayPreferences((state) => state.load);
   useEffect(() => {
@@ -26,8 +28,10 @@ export function useAppBootstrap() {
   useEffect(() => {
     void loadLibraryPreferences();
   }, [loadLibraryPreferences]);
-  const privacy = useHiddenMusicStore();
-  const loadPrivacy = privacy.load;
+  const privacyReady = useHiddenMusicStore((state) => state.ready);
+  const privacyCurrentScope = useHiddenMusicStore((state) => state.scope);
+  const privacyError = useHiddenMusicStore((state) => state.error);
+  const loadPrivacy = useHiddenMusicStore((state) => state.load);
   const loadPlaylists = usePlaylistStore((state) => state.load);
   const scope = privacyScope(mode, session);
   const sources = useMusicSourceBootstrap();
@@ -64,10 +68,16 @@ export function useAppBootstrap() {
     });
     return () => subscription.remove();
   }, []);
-  useEffect(() => {
-    if (privacy.ready && privacy.scope === scope) {
-      reconcilePlaybackVisibility();
-    }
-  }, [privacy.ready, privacy.scope, privacy.profile.presets, scope]);
-  return { ready, displayReady, privacy, scope, ...sources };
+  return {
+    ready,
+    displayReady,
+    privacy: {
+      ready: privacyReady,
+      scope: privacyCurrentScope,
+      error: privacyError,
+      load: loadPrivacy,
+    },
+    scope,
+    ...sources,
+  };
 }

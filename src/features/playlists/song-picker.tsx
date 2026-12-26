@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -39,6 +39,7 @@ export function PlaylistSongPicker({
   const store = usePlaylistStore();
   const { height } = useWindowDimensions();
   const [term, setTerm] = useState('');
+  const effectiveTerm = useDeferredValue(term);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState(false);
@@ -81,11 +82,11 @@ export function PlaylistSongPicker({
     if (browsing && catalog) {
       return [...(folder?.children ?? catalog.tree), ...direct];
     }
-    if (term.trim() && query.data) {
-      return searchSongs(query.data, term).items;
+    if (effectiveTerm.trim() && query.data) {
+      return searchSongs(query.data, effectiveTerm).items;
     }
     return songs;
-  }, [browsing, catalog, folder, direct, term, query.data, songs]);
+  }, [browsing, catalog, folder, direct, effectiveTerm, query.data, songs]);
 
   async function refresh() {
     if (refreshing || disabled || query.isFetching) {
@@ -234,6 +235,9 @@ export function PlaylistSongPicker({
             style={styles.fill}
             keyboardShouldPersistTaps="handled"
             data={review ? eligible : results}
+            windowSize={7}
+            initialNumToRender={12}
+            maxToRenderPerBatch={10}
             refreshing={refreshing}
             onRefresh={refresh}
             keyExtractor={(item) => 'children' in item ? 'folder:' + item.path : pickerKey(item)}

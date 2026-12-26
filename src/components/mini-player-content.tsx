@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -57,20 +58,24 @@ export function MiniPlayerContent({
   } else if (embedded) {
     artworkSize = 36;
   }
-  const swipeUp = Gesture.Pan()
-    .enabled(active)
-    .activeOffsetY(-12)
-    .failOffsetY(12)
-    .failOffsetX([-24, 24])
-    .runOnJS(true)
-    .onEnd((event, success) => {
-      if (
-        success &&
-        (event.translationY <= -40 || (event.translationY < -12 && event.velocityY < -650))
-      ) {
-        openPlayer();
-      }
-    });
+  const swipeUp = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(active)
+        .activeOffsetY(-12)
+        .failOffsetY(12)
+        .failOffsetX([-24, 24])
+        .runOnJS(true)
+        .onEnd((event, success) => {
+          if (
+            success &&
+            (event.translationY <= -40 || (event.translationY < -12 && event.velocityY < -650))
+          ) {
+            openPlayer();
+          }
+        }),
+    [active],
+  );
   return (
     <GestureDetector gesture={swipeUp}>
       <View style={[styles.body, glassSupported && styles.glassBody, compact && styles.inlineBody]}>
@@ -150,7 +155,7 @@ export function MiniPlayerContent({
             accessibilityLabel="다음 곡"
             onPress={() => {
               playHaptic('playback');
-              void next();
+              void next().catch(() => {});
             }}
             style={[styles.control, styles.embeddedControl]}
           >

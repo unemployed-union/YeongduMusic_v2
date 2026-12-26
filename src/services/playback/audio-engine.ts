@@ -182,11 +182,17 @@ export class ExpoAudioEngine implements AudioEngine {
   private async setup(): Promise<AudioPlayer> {
     const lifecycle = this.lifecycle;
     if (!this.configured) {
-      this.configured = setAudioModeAsync({
+      const pending = setAudioModeAsync({
         playsInSilentMode: true,
         shouldPlayInBackground: this.backgroundPlaybackAvailable,
         interruptionMode: 'doNotMix',
+      }).catch((error: unknown) => {
+        if (this.configured === pending) {
+          this.configured = null;
+        }
+        throw error;
       });
+      this.configured = pending;
     }
     await this.configured;
     if (lifecycle !== this.lifecycle) {
@@ -290,6 +296,7 @@ export class ExpoAudioEngine implements AudioEngine {
       return;
     }
     if (!this.wantsPlayback || this.source === null || this.retryTimer !== null) {
+      this.publish(this.wantsPlayback, this.wantsPlayback);
       return;
     }
     this.clearRecoveryTimers();
@@ -376,7 +383,6 @@ export class ExpoAudioEngine implements AudioEngine {
         : incoming;
     if (status.error) {
       this.scheduleRecovery();
-      this.publish(this.wantsPlayback, this.wantsPlayback);
       return;
     }
     if (this.resume) {
@@ -645,12 +651,25 @@ export class ExpoAudioEngine implements AudioEngine {
     this.subscription = null;
     this.remoteSubscription?.remove();
     this.remoteSubscription = null;
-    if (this.backgroundPlaybackAvailable) {
-      this.player?.setActiveForLockScreen(false);
-    }
-    this.lockScreenActive = false;
-    this.player?.release();
+    const player = this.player;
     this.player = null;
+    this.lockScreenActive = false;
     this.configured = null;
+    this.listeners.clear();
+    this.remoteListeners.clear();
+    if (player) {
+      if (this.backgroundPlaybackAvailable) {
+        try {
+          player.setActiveForLockScreen(false);
+        } catch {
+          // Ensure native player release still executes when lock-screen cleanup fails.
+        }
+      }
+      try {
+        player.release();
+      } catch {
+        // Ignore teardown failures after references are cleared.
+      }
+    }
   }
 }

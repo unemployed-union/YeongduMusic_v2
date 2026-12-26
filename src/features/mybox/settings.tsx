@@ -2,6 +2,7 @@ import { Text } from '@/components/text';
 import { TextInput } from '@/components/text-input';
 import { SettingsPage, SettingsSection } from '@/features/settings/settings-ui';
 import { useColors } from '@/theme/tokens';
+import { foregroundColor } from '@/theme/appearance';
 import {
   ActivityIndicator,
   Alert,
@@ -134,7 +135,10 @@ export function MyboxSettings() {
         ]}
       >
         <Text
-          style={{ color: disabled || !token.trim() ? colors.muted : 'white', fontWeight: '700' }}
+          style={{
+            color: disabled || !token.trim() ? colors.muted : foregroundColor(colors.tint),
+            fontWeight: '700',
+          }}
         >
           연결하고 음악 불러오기
         </Text>

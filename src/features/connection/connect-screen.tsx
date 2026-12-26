@@ -9,6 +9,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useConnectForm } from './use-connect-form';
 import { useColors } from '@/theme/tokens';
+import { foregroundColor } from '@/theme/appearance';
 
 export function ConnectScreen() {
   const colors = useColors();
@@ -181,9 +182,11 @@ export function ConnectScreen() {
               ]}
             >
               {loading ? (
-                <ActivityIndicator color="white" />
+                <ActivityIndicator color={foregroundColor(colors.tint)} />
               ) : (
-                <Text style={styles.buttonText}>NAS 연결</Text>
+                <Text style={[styles.buttonText, { color: foregroundColor(colors.tint) }]}>
+                  NAS 연결
+                </Text>
               )}
             </Pressable>
           </View>

@@ -6,38 +6,84 @@ import { availableLocalFolders, localFolderKey } from '@/services/local-music/fo
 import { useFolderExclusionStore } from '@/stores/folder-exclusions';
 import { useLocalMusicStore } from '@/stores/local-music';
 
+const EMPTY_ROWS: ReturnType<typeof visibleFolderRows> = [];
+
 export function useFolderExclusionSettings() {
-  const exclusions = useFolderExclusionStore();
-  const local = useLocalMusicStore();
+  const exclusionFolders = useFolderExclusionStore((state) => state.folders);
+  const exclusionReady = useFolderExclusionStore((state) => state.ready);
+  const exclusionLoading = useFolderExclusionStore((state) => state.loading);
+  const exclusionSaving = useFolderExclusionStore((state) => state.saving);
+  const exclusionError = useFolderExclusionStore((state) => state.error);
+  const setFolders = useFolderExclusionStore((state) => state.setFolders);
+  const loadExclusions = useFolderExclusionStore((state) => state.load);
+  const allSongs = useLocalMusicStore((state) => state.allSongs);
+  const localBusy = useLocalMusicStore((state) => state.busy);
+  const localProcessed = useLocalMusicStore((state) => state.processed);
+  const localError = useLocalMusicStore((state) => state.error);
+  const importFiles = useLocalMusicStore((state) => state.importFiles);
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const [pendingPick, setPendingPick] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [term, setTerm] = useState('');
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const folders = useMemo(() => availableLocalFolders(local.allSongs), [local.allSongs]);
+  const selected = useMemo(() => new Set(exclusionFolders), [exclusionFolders]);
+  const folders = useMemo(
+    () => (open ? availableLocalFolders(allSongs) : []),
+    [open, allSongs],
+  );
   const tree = useMemo(
-    () => buildFolderTree(folders, exclusions.folders),
-    [folders, exclusions.folders],
+    () => (open ? buildFolderTree(folders, exclusionFolders) : []),
+    [open, folders, exclusionFolders],
   );
-  const selected = useMemo(() => new Set(exclusions.folders), [exclusions.folders]);
   const rows = useMemo(
-    () => visibleFolderRows(tree, expanded, selected, term),
-    [tree, expanded, selected, term],
+    () => (open ? visibleFolderRows(tree, expanded, selected, term) : EMPTY_ROWS),
+    [open, tree, expanded, selected, term],
   );
-  const busy = exclusions.loading || exclusions.saving || local.busy || picking;
-  const disabled = busy || !exclusions.ready;
+  const busy = exclusionLoading || exclusionSaving || localBusy || picking;
+  const disabled = busy || !exclusionReady;
   const unknown = useMemo(
     () =>
-      local.allSongs.filter(
-        (song) => song.source === 'local' && !song.local.originalFolders?.length,
-      ).length,
-    [local.allSongs],
+      open
+        ? allSongs.filter((song) => song.source === 'local' && !song.local.originalFolders?.length)
+            .length
+        : 0,
+    [open, allSongs],
+  );
+  const exclusions = useMemo(
+    () => ({
+      folders: exclusionFolders,
+      ready: exclusionReady,
+      loading: exclusionLoading,
+      saving: exclusionSaving,
+      error: exclusionError,
+      setFolders,
+      load: loadExclusions,
+    }),
+    [
+      exclusionFolders,
+      exclusionReady,
+      exclusionLoading,
+      exclusionSaving,
+      exclusionError,
+      setFolders,
+      loadExclusions,
+    ],
+  );
+  const local = useMemo(
+    () => ({
+      allSongs,
+      busy: localBusy,
+      processed: localProcessed,
+      error: localError,
+      importFiles,
+    }),
+    [allSongs, localBusy, localProcessed, localError, importFiles],
   );
   async function save(next: string[]) {
     setMessage(null);
     try {
-      await exclusions.setFolders(next);
+      await setFolders(next);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '제외 폴더를 저장하지 못했습니다.');
     }

@@ -7,6 +7,7 @@ public class YeongduLoudnessModule: Module {
   private let network = NWPathMonitor()
   private let lock = NSLock()
   private var cancelled = 0
+  private var destroyed = false
 
   public func definition() -> ModuleDefinition {
     Name("YeongduLoudness")
@@ -16,7 +17,7 @@ public class YeongduLoudnessModule: Module {
     }
     OnDestroy {
       self.network.cancel()
-      self.lock.withLock { self.cancelled = -1 }
+      self.lock.withLock { self.destroyed = true }
     }
 
     Function("wifi") { () -> Bool in
@@ -25,45 +26,72 @@ public class YeongduLoudnessModule: Module {
     }
 
     Function("cancel") { (id: Int) in
-      self.lock.withLock { self.cancelled = id }
+      self.lock.withLock {
+        if id > self.cancelled {
+          self.cancelled = id
+        }
+      }
     }
     AsyncFunction("measure") { (uri: String, id: Int) -> [String: Double]? in
       return try? self.measure(uri, id)
     }.runOnQueue(worker)
   }
 
+  private func isCancelled(_ id: Int) -> Bool {
+    lock.withLock { self.destroyed || id <= 0 || self.cancelled >= id }
+  }
+
   private func measure(_ uri: String, _ id: Int) throws -> [String: Double]? {
-    guard let url = URL(string: uri), url.isFileURL else { return nil }
-    let path = url.resolvingSymlinksInPath()
+    guard !isCancelled(id) else { return nil }
+    guard let url = URL(string: uri),
+          url.isFileURL,
+          url.query == nil,
+          url.fragment == nil else { return nil }
+    let path = url.standardizedFileURL.resolvingSymlinksInPath()
     let manager = FileManager.default
+    var isDirectory: ObjCBool = false
+    guard manager.fileExists(atPath: path.path, isDirectory: &isDirectory),
+          !isDirectory.boolValue else { return nil }
     let roots = [
       manager.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("local-music"),
       manager.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("mybox-playback")
     ]
-    guard roots.contains(where: { $0?.resolvingSymlinksInPath().path == path.deletingLastPathComponent().path })
+    let parentPath = path.deletingLastPathComponent().path
+    guard roots.contains(where: { $0?.standardizedFileURL.resolvingSymlinksInPath().path == parentPath })
     else { return nil }
 
     let file = try AVAudioFile(forReading: path, commonFormat: .pcmFormatFloat32, interleaved: false)
     let format = file.processingFormat
     let rate = format.sampleRate
-    let length = file.length
     guard rate >= 32000, rate <= 192000, rate.rounded() == rate,
-          (1...2).contains(format.channelCount), length > 0, Double(length) <= rate * 3600,
+          (Int(rate) % 10) == 0,
+          (1...2).contains(format.channelCount),
           let pcm = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192),
           let meter = yd_create(Int32(rate), Int32(format.channelCount)) else { return nil }
     defer { yd_destroy(meter) }
 
+    let estimatedLength = file.length
+    let maxFrames = AVAudioFramePosition(rate * 3600)
     let deadline = ProcessInfo.processInfo.systemUptime + 120
     var total: AVAudioFramePosition = 0
-    while total < length {
-      let stopped = lock.withLock { cancelled >= id || cancelled == -1 }
-      guard !stopped, ProcessInfo.processInfo.systemUptime < deadline else { return nil }
+    while true {
+      guard !isCancelled(id), ProcessInfo.processInfo.systemUptime < deadline else { return nil }
+      if estimatedLength > 0 && file.framePosition >= estimatedLength {
+        break
+      }
+      pcm.frameLength = 0
       try file.read(into: pcm)
-      guard pcm.frameLength > 0, let data = pcm.floatChannelData else { return nil }
-      let lastChannel = Int(format.channelCount) - 1
-      guard yd_push(meter, data[0], data[lastChannel], Int32(pcm.frameLength), 1) != 0 else { return nil }
+      if pcm.frameLength == 0 {
+        break
+      }
+      guard let data = pcm.floatChannelData else { return nil }
+      let rightChannel: UnsafePointer<Float>? = format.channelCount == 2 ? UnsafePointer(data[1]) : nil
+      guard yd_push(meter, data[0], rightChannel, Int32(pcm.frameLength), 1) != 0 else { return nil }
       total += AVAudioFramePosition(pcm.frameLength)
+      guard total <= maxFrames else { return nil }
     }
+    let decodedDuration = Double(total) / rate
+    guard decodedDuration >= 0.4, decodedDuration <= 3600.0 else { return nil }
     let loudness = yd_integrated(meter)
     let peak = yd_true_peak(meter)
     guard loudness.isFinite, peak.isFinite else { return nil }

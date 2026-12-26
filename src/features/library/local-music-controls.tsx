@@ -18,7 +18,113 @@ import { useOfflineMusicStore } from '@/stores/offline-music';
 import type { ImportKind } from '@/services/local-music/storage';
 import { useMusicSources } from './use-music-sources';
 
+import { useJellyfinStore } from '@/stores/jellyfin';
+import { musicProvider } from '@/services/music-providers/registry';
+import { refreshStoredLibrary } from '@/services/music-providers/library-tasks';
+
 const labels = musicSourceLabels;
+
+function DriveSourceBanner() {
+  const colors = useColors();
+  const loading = useGoogleDriveStore((state) => state.loading);
+  const error = useGoogleDriveStore((state) => state.error);
+  const documentsError = useDriveDocumentsStore((state) => state.error);
+  return (
+    <View style={{ gap: 8 }}>
+      {loading && <ActivityIndicator color={colors.tint} />}
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push('/settings/cloud/google-drive')}
+      >
+        <Text style={{ color: colors.tint }}>Google Drive 음원 선택·관리</Text>
+      </Pressable>
+      {documentsError && (
+        <Text style={{ color: colors.tint, fontSize: 12 }}>{documentsError}</Text>
+      )}
+      {error && <Text style={{ color: colors.tint, fontSize: 12 }}>{error}</Text>}
+    </View>
+  );
+}
+
+function S3SourceBanner() {
+  const colors = useColors();
+  const loading = useS3Store((state) => state.loading);
+  const connected = useS3Store((state) => !!state.connection);
+  const error = useS3Store((state) => state.error);
+  return (
+    <View style={{ gap: 8 }}>
+      {loading && <ActivityIndicator color={colors.tint} />}
+      {!connected && (
+        <Pressable accessibilityRole="button" onPress={() => router.push('/settings/cloud/s3')}>
+          <Text style={{ color: colors.tint }}>S3 연결하기</Text>
+        </Pressable>
+      )}
+      {error && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void refreshStoredLibrary(musicProvider('s3')).catch(() => {})}
+        >
+          <Text style={{ color: colors.tint, fontSize: 12 }}>{error} · 다시 시도</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+function MyboxSourceBanner() {
+  const colors = useColors();
+  const loading = useMyboxStore((state) => state.busy || state.loading);
+  const connected = useMyboxStore((state) => !!state.connection);
+  const error = useMyboxStore((state) => state.error);
+  return (
+    <View style={{ gap: 8 }}>
+      {loading && <ActivityIndicator color={colors.tint} />}
+      {!connected && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/settings/cloud/mybox')}
+        >
+          <Text style={{ color: colors.tint }}>MYBOX 연결하기</Text>
+        </Pressable>
+      )}
+      {error && (
+        <Text accessibilityRole="alert" style={{ color: colors.tint, fontSize: 12 }}>
+          {error}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function JellyfinSourceBanner() {
+  const colors = useColors();
+  const loading = useJellyfinStore((state) => state.busy || state.loading);
+  const connected = useJellyfinStore((state) => !!state.connection);
+  const error = useJellyfinStore((state) => state.error);
+  return (
+    <View style={{ gap: 8 }}>
+      {loading && <ActivityIndicator color={colors.tint} />}
+      {!connected && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/settings/cloud/jellyfin')}
+        >
+          <Text style={{ color: colors.tint }}>Jellyfin 연결하기</Text>
+        </Pressable>
+      )}
+      {error && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void refreshStoredLibrary(musicProvider('jellyfin')).catch(() => {})}
+        >
+          <Text accessibilityRole="alert" style={{ color: colors.tint, fontSize: 12 }}>
+            {error} · 다시 시도
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
 
 export function LocalMusicControls({
   sortControl,
@@ -30,12 +136,16 @@ export function LocalMusicControls({
   contentInset?: number;
 }) {
   const colors = useColors();
-  const local = useLocalMusicStore();
+  const source = useLocalMusicStore((state) => state.source);
+  const busy = useLocalMusicStore((state) => state.busy);
+  const processed = useLocalMusicStore((state) => state.processed);
+  const hasLocalSongs = useLocalMusicStore((state) => state.songs.length > 0);
+  const message = useLocalMusicStore((state) => state.message);
+  const error = useLocalMusicStore((state) => state.error);
+  const setSource = useLocalMusicStore((state) => state.setSource);
+  const importFiles = useLocalMusicStore((state) => state.importFiles);
+  const loadLocal = useLocalMusicStore((state) => state.load);
   const sources = useMusicSources();
-  const drive = useGoogleDriveStore();
-  const documents = useDriveDocumentsStore();
-  const s3 = useS3Store();
-  const mybox = useMyboxStore();
   const storing = useOfflineMusicStore((state) => state.busy);
   const mode = useAuthStore((state) => state.mode);
   const notice = useAuthStore((state) => state.notice);
@@ -58,89 +168,43 @@ export function LocalMusicControls({
     if (Platform.OS === 'ios') {
       pendingAction.current = { kind: 'import', source: kind };
     } else {
-      void local.importFiles(kind);
+      void importFiles(kind);
     }
   }
   return (
     <View style={[styles.container, { paddingHorizontal: contentInset }]}>
       <View style={[styles.controlsRow, Platform.OS === 'ios' && styles.nativeControlsRow]}>
         <MusicSourceTrigger
-          selected={local.source}
-          label={menuLabel ?? labels[local.source]}
-          busy={local.busy}
+          selected={source}
+          label={menuLabel ?? labels[source]}
+          busy={busy}
           onPress={() => setOpen(true)}
         />
         {sortControl}
       </View>
-      {local.busy && !storing && (
+      {busy && !storing && (
         <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, fontSize: 12 }}>
-          음악 가져오는 중 · {local.processed}개 확인
+          음악 가져오는 중 · {processed}개 확인
         </Text>
       )}
-      {(local.source === 'local' || local.source === 'all') &&
-        !local.songs.length &&
-        !local.busy && (
-          <Pressable onPress={() => setOpen(true)}>
-            <Text style={{ color: colors.muted, fontSize: 12 }}>
-              음악 소스 메뉴에서 기기 음악을 가져오세요.
-            </Text>
-          </Pressable>
-        )}
-      {local.source === 'drive' && (
-        <View style={{ gap: 8 }}>
-          {drive.loading && <ActivityIndicator color={colors.tint} />}
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push('/settings/cloud/google-drive')}
-          >
-            <Text style={{ color: colors.tint }}>Google Drive 음원 선택·관리</Text>
-          </Pressable>
-          {documents.error && (
-            <Text style={{ color: colors.tint, fontSize: 12 }}>{documents.error}</Text>
-          )}
-          {drive.error && <Text style={{ color: colors.tint, fontSize: 12 }}>{drive.error}</Text>}
-        </View>
+      {(source === 'local' || source === 'all') && !hasLocalSongs && !busy && (
+        <Pressable onPress={() => setOpen(true)}>
+          <Text style={{ color: colors.muted, fontSize: 12 }}>
+            음악 소스 메뉴에서 기기 음악을 가져오세요.
+          </Text>
+        </Pressable>
       )}
-      {local.source === 's3' && (
-        <View style={{ gap: 8 }}>
-          {s3.loading && <ActivityIndicator color={colors.tint} />}
-          {!s3.connection && (
-            <Pressable accessibilityRole="button" onPress={() => router.push('/settings/cloud/s3')}>
-              <Text style={{ color: colors.tint }}>S3 연결하기</Text>
-            </Pressable>
-          )}
-          {s3.error && (
-            <Pressable accessibilityRole="button" onPress={() => void s3.refresh().catch(() => {})}>
-              <Text style={{ color: colors.tint, fontSize: 12 }}>{s3.error} · 다시 시도</Text>
-            </Pressable>
-          )}
-        </View>
-      )}
+      {source === 'drive' && <DriveSourceBanner />}
+      {source === 's3' && <S3SourceBanner />}
       <DownloadStatus />
-      {local.source === 'mybox' && (
-        <View style={{ gap: 8 }}>
-          {(mybox.busy || mybox.loading) && <ActivityIndicator color={colors.tint} />}
-          {!mybox.connection && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.push('/settings/cloud/mybox')}
-            >
-              <Text style={{ color: colors.tint }}>MYBOX 연결하기</Text>
-            </Pressable>
-          )}
-          {mybox.error && (
-            <Text accessibilityRole="alert" style={{ color: colors.tint, fontSize: 12 }}>
-              {mybox.error}
-            </Text>
-          )}
-        </View>
-      )}
+      {source === 'mybox' && <MyboxSourceBanner />}
+      {source === 'jellyfin' && <JellyfinSourceBanner />}
       {notice && <Text style={{ color: colors.tint, fontSize: 12 }}>{notice}</Text>}
-      {local.message && <Text style={{ color: colors.muted, fontSize: 12 }}>{local.message}</Text>}
-      {local.error && (
+      {message && <Text style={{ color: colors.muted, fontSize: 12 }}>{message}</Text>}
+      {error && (
         <Pressable accessibilityRole="button" onPress={() => setOpen(true)}>
           <Text numberOfLines={3} style={{ color: colors.tint, fontSize: 12 }}>
-            {local.error} · 메뉴에서 다시 가져오기
+            {error} · 메뉴에서 다시 가져오기
           </Text>
         </Pressable>
       )}
@@ -155,25 +219,25 @@ export function LocalMusicControls({
           if (action?.kind === 'route') {
             router.push(action.href);
           } else if (action?.kind === 'import') {
-            void local.importFiles(action.source);
+            void importFiles(action.source);
           }
         }}
       >
         <MusicSourceMenuContent
           sources={sources}
-          selected={local.source}
-          busy={local.busy}
-          error={local.error}
+          selected={source}
+          busy={busy}
+          error={error}
           setup={mode === 'setup'}
-          onSelect={(source) => {
-            local.setSource(source);
+          onSelect={(nextSource) => {
+            setSource(nextSource);
             setOpen(false);
           }}
           onOpenConnection={openConnection}
           onImport={startImport}
           onReload={() => {
             setOpen(false);
-            void local.load();
+            void loadLocal();
           }}
         />
       </MusicSourceSheet>

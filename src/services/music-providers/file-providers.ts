@@ -110,7 +110,8 @@ export const driveProvider: MusicProvider = {
     }),
   },
   sync: { revalidate: ({ signal }) => useGoogleDriveStore.getState().revalidate(signal) },
-  streamSource: (song, options) => driveSource(song, options?.refreshCredentials),
+  streamSource: (song, options) =>
+    driveSource(song, options?.refreshCredentials, options?.signal),
   entityRef: (song) => {
     if (song.source !== 'drive') {
       throw new Error('Google Drive 곡이 아닙니다.');
@@ -133,7 +134,9 @@ export const driveProvider: MusicProvider = {
       ? { ...song, artworkUrl: current?.artworkUrl, palette: current?.palette ?? song.palette }
       : null;
   },
-  download: { source: (song, options) => driveSource(song, options?.refreshCredentials) },
+  download: {
+    source: (song, options) => driveSource(song, options?.refreshCredentials, options?.signal),
+  },
 };
 
 export const s3Provider: MusicProvider = {
@@ -166,7 +169,7 @@ export const s3Provider: MusicProvider = {
       song.s3.connectionId === connection?.id && song.s3.key.startsWith(connection.prefix));
     useS3Store.setState({ songs: reuseLibraryItems(useS3Store.getState().songs, valid), stale });
   }, fail: (error) => useS3Store.setState({ error, stale: true }) },
-  refresh: () => useS3Store.getState().refresh(),
+  refresh: (signal) => useS3Store.getState().refresh(signal),
   streamSource: (song) => s3Source(song),
   entityRef: (song) => {
     if (song.source !== 's3') {
@@ -222,7 +225,7 @@ export const myboxProvider: MusicProvider = {
       song.mybox.connectionId === connection?.id && !!song.path?.startsWith(connection.folder));
     useMyboxStore.setState({ songs: reuseLibraryItems(useMyboxStore.getState().songs, valid), stale });
   }, fail: (error) => useMyboxStore.setState({ error, stale: true }) },
-  refresh: () => useMyboxStore.getState().refresh(),
+  refresh: (signal) => useMyboxStore.getState().refresh(signal),
   streamSource: (song, options) => useMyboxStore.getState().playbackSource(song, options?.signal),
   entityRef: (song) => {
     if (song.source !== 'mybox') {

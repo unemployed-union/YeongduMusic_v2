@@ -1,8 +1,8 @@
-import type { Page, Song } from '@/types/music';
+import type { Page, PageRequest, Song } from '@/types/music';
 import { useAuthStore } from '@/stores/auth';
 import { musicProvider } from '@/services/music-providers/registry';
 import { librarySnapshotKey, readLegacyNasLibrary, readLibrarySnapshot, writeLibrarySnapshot } from '@/services/music-providers/library-snapshots';
-import { reuseLibraryItems } from '@/services/music-providers/library-policy';
+import { LIBRARY_REVALIDATE_MS, reuseLibraryItems } from '@/services/music-providers/library-policy';
 import { recordLibraryRequest } from '@/services/music-providers/library-statistics';
 import { libraryIdentity } from './repository';
 import { loadSongLibrary } from './load-song-library';
@@ -12,6 +12,7 @@ type Context = {
   identity: string;
   page?: Page<Song>;
   validatedAt: number;
+  pageSize: number;
   hydrate?: Promise<void>;
   running?: Promise<Page<Song>>;
 };
@@ -21,23 +22,28 @@ export function nasLibraryContext() {
   const auth = useAuthStore.getState();
   const identity = libraryIdentity(auth.mode, auth.session);
   if (context?.identity !== identity) {
-    context = { identity, validatedAt: 0 };
+    context = { identity, validatedAt: 0, pageSize: 500 };
   }
   return context;
 }
 
 function snapshotKey() {
+  const { mode, session } = useAuthStore.getState();
+  if (mode !== 'nas' || !session?.account) {
+    return null;
+  }
   return librarySnapshotKey('nas', musicProvider('nas').getState().scope, 'all');
 }
 
 export async function hydrateNasLibrary(): Promise<void> {
   const current = nasLibraryContext();
   current.hydrate ??= (async () => {
-    const { mode, session } = useAuthStore.getState();
-    if (mode === 'mock') {
+    const { session } = useAuthStore.getState();
+    const key = snapshotKey();
+    if (!key) {
       return;
     }
-    let snapshot = await readLibrarySnapshot(snapshotKey()).catch(() => null);
+    let snapshot = await readLibrarySnapshot(key).catch(() => null);
     if (!snapshot && session) {
       const prefix = 'nas:' + JSON.stringify([session.baseUrl, session.account, 'all', 'provider-v1']);
       snapshot = await readLegacyNasLibrary(prefix).catch(() => null);
@@ -46,12 +52,43 @@ export async function hydrateNasLibrary(): Promise<void> {
       const provider = musicProvider('nas');
       const items = snapshot.items.map((song) => provider.restore(song)).filter((song): song is Song => !!song);
       if (items.length === snapshot.items.length) {
-        current.page = { items, total: items.length, stale: true };
+        const stale = Date.now() - snapshot.validatedAt >= LIBRARY_REVALIDATE_MS;
+        current.page = { items, total: items.length, stale };
         current.validatedAt = snapshot.validatedAt;
       }
     }
   })();
   return current.hydrate;
+}
+
+async function requestPage(current: Context, request: PageRequest, reason: string): Promise<Page<Song>> {
+  if (request.signal?.aborted || current !== nasLibraryContext()) {
+    throw new Error('음악 목록 요청이 취소되었습니다.');
+  }
+  const began = Date.now();
+  let success = false;
+  try {
+    const result = await musicProvider('nas').songs(request);
+    success = !result.stale;
+    return result;
+  } finally {
+    recordLibraryRequest({ provider: 'nas', reason, kind: 'Song.list', duration: Date.now() - began, success });
+  }
+}
+
+async function scanPage(current: Context, request: PageRequest, reason: string): Promise<Page<Song>> {
+  try {
+    return await requestPage(current, { ...request, limit: current.pageSize }, reason);
+  } catch (error) {
+    // Retry a rejected page size once. Never retry network, timeout or auth errors here.
+    const failure = error as { code?: number; httpStatus?: number } | null;
+    const rejected = failure?.code === 101 || failure?.httpStatus === 400 || failure?.httpStatus === 413;
+    if (!rejected || current.pageSize <= 100) {
+      throw error;
+    }
+    current.pageSize = 100;
+    return requestPage(current, { ...request, limit: current.pageSize }, reason);
+  }
 }
 
 export async function refreshNasLibrary(signal: AbortSignal, reason = 'initial'): Promise<Page<Song>> {
@@ -66,19 +103,9 @@ export async function refreshNasLibrary(signal: AbortSignal, reason = 'initial')
     if (signal.aborted || current !== nasLibraryContext()) {
       throw new Error('음악 목록 요청이 취소되었습니다.');
     }
-    const page = await trackLibraryLoad(current.identity, (report) => loadSongLibrary({
-      songs: async (request) => {
-        const began = Date.now();
-        let success = false;
-        try {
-          const result = await musicProvider('nas').songs(request);
-          success = !result.stale;
-          return result;
-        } finally {
-          recordLibraryRequest({ provider: 'nas', reason, kind: 'Song.list', duration: Date.now() - began, success });
-        }
-      },
-    }, signal, report));
+    const page = await trackLibraryLoad(current.identity, (report) =>
+      loadSongLibrary({ songs: (request) => scanPage(current, request, reason) }, signal, report),
+    );
     if (signal.aborted || current !== nasLibraryContext()) {
       throw new Error('음악 목록 요청이 취소되었습니다.');
     }
@@ -87,11 +114,15 @@ export async function refreshNasLibrary(signal: AbortSignal, reason = 'initial')
     }
     const items = reuseLibraryItems(current.page?.items ?? [], page.items);
     const validatedAt = Date.now();
-    await writeLibrarySnapshot(key, { version: 1, items, validatedAt }, () => !signal.aborted && current === nasLibraryContext());
+    if (key) {
+      await writeLibrarySnapshot(key, { version: 1, items, validatedAt }, () => !signal.aborted && current === nasLibraryContext());
+    }
     if (signal.aborted || current !== nasLibraryContext()) {
       throw new Error('음악 목록 요청이 취소되었습니다.');
     }
-    current.page = { ...page, items };
+    if (!current.page || current.page.stale || current.page.items !== items) {
+      current.page = { ...page, items };
+    }
     current.validatedAt = validatedAt;
     return current.page;
   })();
@@ -104,9 +135,10 @@ export async function refreshNasLibrary(signal: AbortSignal, reason = 'initial')
 }
 
 export async function readNasLibrary(signal: AbortSignal): Promise<Page<Song>> {
+  const current = nasLibraryContext();
   await hydrateNasLibrary();
-  if (signal.aborted) {
+  if (signal.aborted || current !== nasLibraryContext()) {
     throw new Error('음악 목록 요청이 취소되었습니다.');
   }
-  return nasLibraryContext().page ?? refreshNasLibrary(signal);
+  return current.page ?? refreshNasLibrary(signal);
 }

@@ -61,9 +61,12 @@ const controls = read('src/features/library/local-music-controls.tsx', {
   './music-source-sheet': { MusicSourceSheet: 'Sheet' },
   './music-source-trigger': { MusicSourceTrigger: props => jsx('Pressable', { ...props, accessibilityLabel: '음악 소스 및 가져오기 메뉴' }) },
   './music-source-menu-content': { MusicSourceMenuContent: props => native.Platform.OS === 'ios' ? nativeMenu.MusicSourceMenuContent(props) : legacyMenu.MusicSourceMenuContent(props) },
-  '@/stores/local-music': { useLocalMusicStore: () => local },
-  '@/stores/google-drive': { useGoogleDriveStore: () => ({}) }, '@/stores/drive-documents': { useDriveDocumentsStore: () => ({}) },
-  '@/stores/s3': { useS3Store: () => ({}) }, '@/stores/mybox': { useMyboxStore: () => ({}) },
+  '@/stores/local-music': { useLocalMusicStore: select => select ? select(local) : local },
+  '@/stores/google-drive': { useGoogleDriveStore: select => select ? select({}) : {} }, '@/stores/drive-documents': { useDriveDocumentsStore: select => select ? select({}) : {} },
+  '@/stores/s3': { useS3Store: select => select ? select({}) : {} }, '@/stores/mybox': { useMyboxStore: select => select ? select({}) : {} },
+  '@/stores/jellyfin': { useJellyfinStore: select => select ? select({}) : {} },
+  '@/services/music-providers/registry': { musicProvider: () => ({}) },
+  '@/services/music-providers/library-tasks': { refreshStoredLibrary: async () => {} },
   '@/stores/auth': { useAuthStore: select => select({ mode: authMode }) },
   '@/stores/offline-music': { useOfflineMusicStore: select => select({ busy: false }) },
   '@/services/music-source': read('src/services/music-source.ts', {}),
@@ -117,6 +120,7 @@ const { PlaylistSheet } = read('src/features/playlists/dialogs.tsx', {
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ left: 0, right: 0, bottom: 34 }) },
   '@/services/playback/controller': {}, './rules': {}, '@/stores/playlists': {},
   '@/stores/hidden-music': {}, '@/features/hidden-music/rules': {},
+  '@/theme/appearance': loadSource('src/theme/appearance.ts', {}),
 });
 native.Platform.OS = 'ios';
 const sheetProps = { title: '음악 소스', children: jsx('Body', {}), onClose() {}, glassSurface: true };

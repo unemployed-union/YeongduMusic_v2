@@ -241,11 +241,25 @@ export async function prepareNasFile(
         throw new Error('NAS 파일 업로드 응답을 읽지 못했습니다. 원본 파일은 교체하지 않았습니다.');
       }
       parseNasFileResponse(response, '임시 파일 업로드');
-      if ((await info(session, folder + '/' + stagedName, signal)).size !== output.size) {
-        throw new Error('NAS 임시 파일의 크기가 일치하지 않습니다. 원본은 유지했습니다.');
+      const stagedPath = folder + '/' + stagedName;
+      try {
+        if ((await info(session, stagedPath, signal)).size !== output.size) {
+          throw new Error('NAS 임시 파일의 크기가 일치하지 않습니다. 원본은 유지했습니다.');
+        }
+        await unchanged();
+        checkCancelled(signal);
+      } catch (error) {
+        if (session.apis['SYNO.FileStation.Delete']) {
+          try {
+            await call(session, 'SYNO.FileStation.Delete', 'delete', 2, {
+              path: JSON.stringify([stagedPath]),
+            });
+          } catch {
+            /* Best-effort staging cleanup; surface the original failure. */
+          }
+        }
+        throw error;
       }
-      await unchanged();
-      checkCancelled(signal);
       const rename = (from: string, name: string) =>
         call(session, 'SYNO.FileStation.Rename', 'rename', 2, {
           path: JSON.stringify([from]),

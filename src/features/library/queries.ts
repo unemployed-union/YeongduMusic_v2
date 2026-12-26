@@ -20,7 +20,14 @@ import { useHiddenMusicStore } from '@/stores/hidden-music';
 import { useLibraryPreferences } from '@/stores/library-preferences';
 import type { Album, Artist, MusicSourceFilter, Page, Song } from '@/types/music';
 
-function useSongLibrary<T>(
+const nameCollator =
+  typeof Intl !== 'undefined' && typeof Intl.Collator === 'function'
+    ? new Intl.Collator()
+    : null;
+const compareNames = (a: string, b: string) =>
+  nameCollator ? nameCollator.compare(a, b) : a.localeCompare(b);
+
+function useSongLibrary<T extends Page<unknown>>(
   select: (library: Page<Song>) => T,
   enabled = true,
   nasOnly = false,
@@ -69,12 +76,15 @@ function useSongLibrary<T>(
     (library: Page<Song>) => select(prepareSongLibrary(library, preparation)),
     [select, preparation],
   );
-  const query = useQuery({
+  const query = useQuery<Page<Song>, Error, T>({
     queryKey: includeNas ? ['song-library', identity] : ['local-library'],
-    enabled: canLoad,
-    queryFn: ({ signal }) =>
+    // After an initial failure only the shared scheduler may retry. A new
+    // observer must not bypass its backoff by mounting with no query data.
+    enabled: canLoad && ((query) => !includeNas || query.state.status !== 'error'),
+    // This request belongs to the catalog, not the last mounted observer.
+    queryFn: () =>
       includeNas && mode !== 'setup'
-        ? readNasLibrary(signal)
+        ? readNasLibrary(new AbortController().signal)
         : Promise.resolve({ items: [] as Song[], total: 0 }),
     select: combined,
     staleTime: Infinity,
@@ -105,7 +115,7 @@ function useSongLibrary<T>(
     fallback,
     cloudError: nasOnly ? undefined : sources.error,
     cloudLoading: !nasOnly && sources.loading,
-    cloudPending: !nasOnly && sources.pending,
+    cloudPending: !nasOnly && sources.pending && !query.data?.items.length,
   });
 }
 
@@ -146,7 +156,7 @@ export function useArtists(enabled = true) {
       }
       const items = [...artists]
         .map(([name, albums]) => ({ id: name, name, albumCount: albums.size }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+        .sort((a, b) => compareNames(a.name, b.name));
       return { items, total: items.length, stale: visible.stale };
     },
     [presets, groupByTitle],

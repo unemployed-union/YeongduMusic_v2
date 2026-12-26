@@ -3,6 +3,7 @@ import { ScrollEdgeFade } from '@/components/scroll-edge-fade';
 import { Text } from '@/components/text';
 import { TextInput } from '@/components/text-input';
 import { useColors } from '@/theme/tokens';
+import { foregroundColor } from '@/theme/appearance';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { usePresetEditor, type PresetEditorProps } from './use-preset-editor';
@@ -99,7 +100,10 @@ export function PresetEditor({ preset, songs, busy, error, onCancel, onSave }: P
       <ScrollEdgeFade>
         <FlatList
           data={choices}
-          extraData={selectedFolders}
+          extraData={tab === 'folder' ? selectedFolders : selectedSongs}
+          windowSize={7}
+          initialNumToRender={12}
+          maxToRenderPerBatch={10}
           keyExtractor={(item) => (item.kind === 'folder' ? item.path : item.song.id)}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -194,9 +198,11 @@ export function PresetEditor({ preset, songs, busy, error, onCancel, onSave }: P
           style={[styles.save, { backgroundColor: colors.tint, opacity: busy ? 0.5 : 1 }]}
         >
           {busy ? (
-            <ActivityIndicator color="white" />
+            <ActivityIndicator color={foregroundColor(colors.tint)} />
           ) : (
-            <Text style={styles.saveText}>프리셋 저장</Text>
+            <Text style={[styles.saveText, { color: foregroundColor(colors.tint) }]}>
+              프리셋 저장
+            </Text>
           )}
         </Pressable>
       </View>

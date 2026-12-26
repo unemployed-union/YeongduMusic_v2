@@ -22,12 +22,17 @@ type Preparation = {
   accountKey: string;
 };
 
-// One current preparation per Query page, shared by its mounted observers.
-// Old pages are weak keys; edits and account switches replace rather than accumulate entries.
-const preparations = new WeakMap<Page<Song>, { input: Preparation; result: Page<Song> }>();
+// Cache a few active source views per Query page (e.g. 'nas' and 'all' for Favorites)
+// so mounted tabs do not evict one another. Old pages remain weak keys and are GC'd naturally.
+const preparations = new WeakMap<
+  Page<Song>,
+  Map<string, { input: Preparation; result: Page<Song> }>
+>();
 
 export function prepareSongLibrary(library: Page<Song>, input: Preparation): Page<Song> {
-  const previous = preparations.get(library);
+  const slotKey = `${input.source}:${input.includeNas ? 1 : 0}:${input.nasOnly ? 1 : 0}`;
+  let slots = preparations.get(library);
+  const previous = slots?.get(slotKey);
   if (previous) {
     const before = previous.input;
     const keys = Object.keys(input.libraries) as (keyof DeviceLibraries)[];
@@ -62,7 +67,17 @@ export function prepareSongLibrary(library: Page<Song>, input: Preparation): Pag
     !input.nasOnly && input.stale ? { ...combined, stale: true } : combined,
     input.edits,
   );
-  preparations.set(library, { input, result });
+  if (!slots) {
+    slots = new Map();
+    preparations.set(library, slots);
+  }
+  if (slots.size >= 8 && !slots.has(slotKey)) {
+    const oldest = slots.keys().next().value;
+    if (oldest !== undefined) {
+      slots.delete(oldest);
+    }
+  }
+  slots.set(slotKey, { input, result });
   return result;
 }
 

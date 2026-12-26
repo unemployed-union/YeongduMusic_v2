@@ -93,7 +93,7 @@ async function persistNative(uri: string, signal?: AbortSignal): Promise<string>
   if (!source.exists || source.size <= 0 || source.size > LIMIT) {
     throw new Error('이미지는 8MB 이하로 선택해 주세요.');
   }
-  const handle = source.open();
+  const handle = source.open(FileMode.ReadOnly);
   let format: ReturnType<typeof imageFormat>;
   try {
     format = imageFormat(handle.readBytesSync(Math.min(32, source.size)));
@@ -164,7 +164,8 @@ export async function pickArtwork(signal?: AbortSignal): Promise<string | null> 
     if (Platform.OS !== 'web') {
       try {
         const copy = new File(asset.uri);
-        if (asset.uri.startsWith(Paths.cache.uri) && copy.exists) {
+        const cacheRoot = Paths.cache.uri.endsWith('/') ? Paths.cache.uri : Paths.cache.uri + '/';
+        if (asset.uri.startsWith(cacheRoot) && copy.exists) {
           copy.delete();
         }
       } catch {
@@ -237,4 +238,32 @@ export async function downloadArtwork(id: string, signal?: AbortSignal): Promise
     undefined,
     45000,
   );
+}
+
+/** Remove art-<md5>.<ext> files that were replaced or removed by a committed patch update. */
+export function cleanupRemovedArtwork(
+  removedValues: Iterable<string>,
+  referencedValues: Iterable<string>,
+): void {
+  if (Platform.OS === 'web') {
+    return;
+  }
+  try {
+    const referenced = new Set(referencedValues);
+    const directory = new Directory(Paths.document, 'album-art');
+    if (!directory.exists) {
+      return;
+    }
+    for (const name of new Set(removedValues)) {
+      if (!/^art-[a-f0-9]{32}\.(jpg|png|webp)$/.test(name) || referenced.has(name)) {
+        continue;
+      }
+      const target = new File(directory, name);
+      if (target.exists) {
+        target.delete();
+      }
+    }
+  } catch {
+    /* Cleanup is best-effort and must never fail a committed artwork update. */
+  }
 }

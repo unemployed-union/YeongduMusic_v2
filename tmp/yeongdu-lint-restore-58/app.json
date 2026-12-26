@@ -1,0 +1,138 @@
+{
+  "expo": {
+    "name": "영두뮤직",
+    "slug": "synology-music-client",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/images/icon.png",
+    "scheme": "synologymusic",
+    "platforms": [
+      "ios",
+      "android"
+    ],
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "icon": "./assets/YeongduMusic.icon",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        },
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "bundleIdentifier": "xyz.yeongdu.yeongdumusic"
+    },
+    "android": {
+      "softwareKeyboardLayoutMode": "resize",
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.WAKE_LOCK",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ],
+      "package": "xyz.yeongdu.yeongdumusic",
+      "icon": "./assets/branding/android/legacy.png",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/branding/android/foreground.png",
+        "backgroundImage": "./assets/YeongduMusic.icon/Assets/01-background.png",
+        "monochromeImage": "./assets/branding/android/monochrome.png"
+      },
+      "blockedPermissions": [
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "./plugins/with-android-splash-compat",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#17132D",
+          "image": "./assets/images/splash-logo.png",
+          "imageWidth": 288
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": true,
+          "enableBackgroundRecording": false,
+          "recordAudioAndroid": false,
+          "microphonePermission": false
+        }
+      ],
+      "expo-secure-store",
+      "expo-sqlite",
+      "expo-system-ui",
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Pretendard Variable",
+                "path": "./assets/fonts/PretendardVariable.ttf",
+                "fontDefinitions": [
+                  { "weight": 400 },
+                  { "weight": 500 },
+                  { "weight": 600 },
+                  { "weight": 700 },
+                  { "weight": 800 },
+                  { "weight": 900 }
+                ]
+              },
+              "./assets/fonts/ZenKakuGothicNew-Regular.ttf",
+              "./assets/fonts/ZenKakuGothicNew-Medium.ttf",
+              "./assets/fonts/ZenKakuGothicNew-Bold.ttf",
+              "./assets/fonts/ZenKakuGothicNew-Black.ttf"
+            ]
+          }
+        }
+      ],
+      "./plugins/with-android-text-theme",
+      "expo-status-bar",
+      "expo-asset",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "숨김 음악 프리셋과 선택 목록을 보호하기 위해 생체 인증을 사용합니다."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "granularPermissions": [
+            "audio"
+          ],
+          "photosPermission": false,
+          "savePhotosPermission": false,
+          "isAccessMediaLocationEnabled": false
+        }
+      ],
+      "./plugins/with-ios-system-settings",
+      "./plugins/with-android-build-memory"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "abc5aa20-2b93-47fa-a30e-5de6fc2f6f45"
+      }
+    }
+  }
+}

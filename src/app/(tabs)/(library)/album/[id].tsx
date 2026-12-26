@@ -57,8 +57,10 @@ export default function AlbumScreen() {
   const width = workspaceLayout(window.width, window.height, window.fontScale).contentWidth;
   const columns = libraryGrid(width, false).columns;
   const wide = width >= 700;
-  const detail = useLibraryDetailPreferences();
-  const loadDetail = detail.load;
+  const detailReady = useLibraryDetailPreferences((state) => state.ready);
+  const detailLoadError = useLibraryDetailPreferences((state) => state.loadError);
+  const albumColorsEnabled = useLibraryDetailPreferences((state) => state.preferences.albumColors);
+  const loadDetail = useLibraryDetailPreferences((state) => state.load);
   useEffect(() => {
     void loadDetail();
   }, [loadDetail]);
@@ -90,9 +92,9 @@ export default function AlbumScreen() {
     palette: artworkSong ? artworkSong.palette : album.palette,
   };
   const decorated =
-    detail.ready &&
-    !detail.loadError &&
-    detail.preferences.albumColors &&
+    detailReady &&
+    !detailLoadError &&
+    albumColorsEnabled &&
     !hideArtwork &&
     !!(artworkAlbum.artworkUrl || artworkAlbum.palette);
   const { colors: albumColors, ready: colorsReady } = useAlbumColors(
@@ -100,7 +102,7 @@ export default function AlbumScreen() {
     artworkAlbum.palette,
     decorated,
   );
-  const appearanceReady = detail.ready && colorsReady;
+  const appearanceReady = detailReady && colorsReady;
   const artworkSize = Math.max(100, Math.min(width - 100, 292));
   const [heroHeight, setHeroHeight] = useState(artworkSize + 170 + headerHeight);
   const { listRef, onScroll, gradientStyle, backdropStyle, overSongs } = useAlbumHeader(

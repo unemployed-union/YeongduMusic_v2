@@ -38,6 +38,7 @@ const commands = [];
 const gestures = [];
 const colors = { text: '#ffffff', muted: '#bbbbbb', chromeMuted: '#aaaaaa', tint: '#ff5577', miniControl: '#222222' };
 const modules = {
+  react: { useMemo: fn => fn() },
   'react/jsx-runtime': { jsx, jsxs: jsx },
   'react-native': { useWindowDimensions: () => ({ fontScale: 1 }), View: 'View', Pressable: 'Button', ActivityIndicator: 'Spinner', Platform: { OS: 'ios' }, StyleSheet: { create: value => value } },
   '@expo/vector-icons/Ionicons': { __esModule: true, default: 'Icon' },

@@ -7,6 +7,8 @@ type Ports = {
   cancel?(): void;
   now?(): number;
   fullIntervalMs?: number;
+  finishOnRelease?: boolean;
+  maxAutomaticFailures?: number;
 };
 
 /** One scheduler per account/selection, shared by all visible consumers. */
@@ -36,7 +38,7 @@ export function createLibrarySyncTask(ports: Ports) {
 
   function schedule() {
     clearTimeout(timer);
-    if (!users || blocked || running) {
+    if (!users || blocked || running || failures >= (ports.maxAutomaticFailures ?? Infinity)) {
       return;
     }
     const next = dirtyRevision !== validatedRevision ? now() : Math.min(
@@ -137,6 +139,9 @@ export function createLibrarySyncTask(ports: Ports) {
         users--;
         if (!users) {
           clearTimeout(timer);
+          if (ports.finishOnRelease) {
+            return;
+          }
           controller?.abort();
           ports.cancel?.();
           running = undefined;

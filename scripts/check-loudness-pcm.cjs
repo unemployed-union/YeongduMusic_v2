@@ -25,7 +25,8 @@ fs.writeFileSync(
   path.join(dir, 'stdlib.h'),
   `
 #define NULL ((void*)0)
-void *calloc(__SIZE_TYPE__, __SIZE_TYPE__);
+typedef __SIZE_TYPE__ size_t;
+void *calloc(size_t, size_t);
 void free(void *);
 `,
 );

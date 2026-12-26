@@ -85,14 +85,20 @@ static void peak(Channel *ch, float sample) {
 }
 
 int yd_push(YDMeter *m, const float *left, const float *right, int frames, int stride) {
-  const float *inputs[] = {left, right};
-  if (!m || !left || (m->channels == 2 && !right) || stride < 1 || stride > 2) {
+  if (!m || m->channels < 1 || m->channels > 2 || frames < 0 || stride < 1 || stride > 2) {
     return 0;
   }
+  if (frames == 0) {
+    return 1;
+  }
+  if (!left || (m->channels == 2 && !right)) {
+    return 0;
+  }
+  const float *inputs[] = {left, right};
   for (int i = 0; i < frames; i++) {
     for (int c = 0; c < m->channels; c++) {
       Channel *ch = &m->channel[c];
-      float x = inputs[c][i * stride];
+      float x = inputs[c][(size_t)i * (size_t)stride];
       if (!isfinite(x) || fabsf(x) > 8) {
         return 0;
       }
@@ -108,6 +114,9 @@ int yd_push(YDMeter *m, const float *left, const float *right, int frames, int s
         return 0;
       }
       if (m->hops >= 4) {
+        if (m->count >= 36000) {
+          return 0;
+        }
         double sum = 0;
         for (int j = 0; j < 4; j++) {
           sum += m->window[j];
@@ -132,13 +141,19 @@ static double gated(const YDMeter *m, double threshold) {
 }
 
 double yd_integrated(const YDMeter *m) {
+  if (!m) {
+    return -INFINITY;
+  }
   const double absolute = pow(10, (-70 + 0.691) / 10);
   const double relative = gated(m, absolute) / 10;
   const double energy = gated(m, fmax(absolute, relative));
-  return energy > 0 ? -0.691 + 10 * log10(energy) : -INFINITY;
+  return isfinite(energy) && energy > 0 ? -0.691 + 10 * log10(energy) : -INFINITY;
 }
 
 double yd_true_peak(YDMeter *m) {
+  if (!m) {
+    return -INFINITY;
+  }
   float maximum = 0;
   for (int c = 0; c < m->channels; c++) {
     for (int i = 0; i < 11; i++) {
@@ -146,7 +161,7 @@ double yd_true_peak(YDMeter *m) {
     }
     maximum = fmaxf(maximum, m->channel[c].peak);
   }
-  return maximum > 0 ? 20 * log10(maximum) : -INFINITY;
+  return isfinite(maximum) && maximum > 0 ? 20 * log10(maximum) : -INFINITY;
 }
 
 void yd_destroy(YDMeter *m) {

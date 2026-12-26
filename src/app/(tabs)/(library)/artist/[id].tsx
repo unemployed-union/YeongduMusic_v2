@@ -36,8 +36,17 @@ export default function ArtistScreen() {
     workspaceLayout(window.width, window.height, window.fontScale).contentWidth,
     false,
   );
-  const detail = useLibraryDetailPreferences();
-  const loadDetail = detail.load;
+  const detailReady = useLibraryDetailPreferences((state) => state.ready);
+  const detailLoadError = useLibraryDetailPreferences((state) => state.loadError);
+  const artistPhotosEnabled = useLibraryDetailPreferences(
+    (state) => state.preferences.artistPhotos,
+  );
+  const loadDetail = useLibraryDetailPreferences((state) => state.load);
+  const detail = {
+    ready: detailReady,
+    loadError: detailLoadError,
+    preferences: { artistPhotos: artistPhotosEnabled },
+  };
   useEffect(() => {
     void loadDetail();
   }, [loadDetail]);

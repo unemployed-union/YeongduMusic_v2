@@ -13,6 +13,7 @@ import { SongRow } from '@/components/song-row';
 import { ListLoading } from '@/components/list-loading';
 import { playAndOpenPlayer } from '@/features/playback/play-and-open-player';
 import { useColors } from '@/theme/tokens';
+import { foregroundColor } from '@/theme/appearance';
 import type { ServerPlaylist } from '@/types/music';
 import { useLibraryActivity } from '@/features/library/use-library-activity';
 import { LIBRARY_GC_MS } from '@/services/music-providers/library-policy';
@@ -184,6 +185,9 @@ export function ServerPlaylistScreen() {
     content = (
       <FlatList
         data={songs}
+        windowSize={7}
+        initialNumToRender={10}
+        maxToRenderPerBatch={8}
         keyExtractor={(song, index) => song.id + ':' + index}
         contentContainerStyle={{ paddingBottom: 180 }}
         ListEmptyComponent={
@@ -222,7 +226,9 @@ export function ServerPlaylistScreen() {
             opacity: songs.length ? 1 : 0.4,
           }}
         >
-          <Text style={{ color: 'white', textAlign: 'center' }}>전체 재생</Text>
+          <Text style={{ color: foregroundColor(colors.tint), textAlign: 'center', fontWeight: '700' }}>
+            전체 재생
+          </Text>
         </Pressable>
       </View>
       {content}

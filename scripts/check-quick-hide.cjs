@@ -64,7 +64,7 @@ const ui = {
   'expo-router': { router: { push: route => navigation.push(route) }, useFocusEffect: fn => { focusCleanup = fn(); } },
   '@expo/vector-icons/Ionicons': { __esModule: true, default: 'Icon' },
   '@/theme/tokens': { useColors: () => ({ tint: '#f48', text: '#111', muted: '#888', separator: '#ddd' }) },
-  '@/stores/hidden-feature-access': { useHiddenFeatureAccess: () => access.getState() },
+  '@/stores/hidden-feature-access': { useHiddenFeatureAccess: Object.assign(() => access.getState(), { getState: () => access.getState() }) },
   '@/features/hidden-music/quick-hide': { quickHide },
 };
 const { SettingsButton, SETTINGS_TAP_GAP_MS } = load('src/components/settings-button.tsx', ui, {

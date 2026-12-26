@@ -7,7 +7,7 @@ import {
   PlayerMenuLayer,
   type PlayerMenuAction,
 } from '@/features/playback/player-menu';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { BlurTargetView } from 'expo-blur';
 import {
   Alert,
@@ -107,6 +107,7 @@ export function PlayerScreen() {
     height + insets.bottom,
     dismissPlayer,
     visible,
+    visible && !menuOpen,
   );
   const openDetail = (detail: 'artist' | 'album') => {
     if (!song || closing.get()) {
@@ -205,7 +206,10 @@ export function PlayerScreen() {
     }
   }, []);
   const artworkSwipe = useArtworkSwipe(artSize, ready, closing, changeTrack, visible);
-  const artworkGesture = Gesture.Race(gesture, artworkSwipe.gesture);
+  const artworkGesture = useMemo(
+    () => Gesture.Race(gesture, artworkSwipe.gesture),
+    [gesture, artworkSwipe.gesture],
+  );
   const colors = useArtworkColors();
   const controlColors = usePlayerAccent(colors);
   const menuAboveControls = controlsTop - insets.top >= 180;

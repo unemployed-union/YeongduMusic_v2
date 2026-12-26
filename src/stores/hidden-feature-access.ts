@@ -163,7 +163,9 @@ export const useHiddenFeatureAccess = create<HiddenFeatureAccess>((set, get) => 
     setQuickHideMode: async (quickHideMode) => {
       await get().load();
       if (get().busy) {
-        return;
+        const message = '설정을 저장 중입니다. 잠시 후 다시 시도해 주세요.';
+        set({ error: message });
+        throw new Error(message);
       }
       set({ busy: true, error: null });
       try {

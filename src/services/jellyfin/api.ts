@@ -151,7 +151,12 @@ export class JellyfinClient {
           );
         }
         if (response.status === 204) {
-          return undefined as T;
+          if (options.method === 'DELETE' || options.method === 'POST') {
+            return undefined as T;
+          }
+          throw new JellyfinError(
+            'Jellyfin API 응답을 확인할 수 없습니다. 서버 주소와 Base URL을 확인해 주세요.',
+          );
         }
         if (!/application\/(?:[\w.+-]*\+)?json/i.test(contentType)) {
           throw new JellyfinError(

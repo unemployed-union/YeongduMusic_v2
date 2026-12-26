@@ -37,9 +37,21 @@ function validCachedSong(song: Song): boolean {
     case 'drive':
       return !!song.drive && typeof song.drive.fileId === 'string' && typeof song.drive.accountId === 'string';
     case 's3':
-      return !!song.s3 && typeof song.s3.connectionId === 'string' && typeof song.s3.key === 'string';
+      return (
+        !!song.s3 &&
+        typeof song.s3.connectionId === 'string' &&
+        typeof song.s3.key === 'string' &&
+        (song.s3.size === undefined || (Number.isSafeInteger(song.s3.size) && song.s3.size >= 0))
+      );
     case 'mybox':
-      return !!song.mybox && typeof song.mybox.connectionId === 'string' && typeof song.mybox.fileId === 'string' && typeof song.path === 'string';
+      return (
+        !!song.mybox &&
+        typeof song.mybox.connectionId === 'string' &&
+        typeof song.mybox.fileId === 'string' &&
+        typeof song.path === 'string' &&
+        (song.mybox.size === undefined ||
+          (Number.isSafeInteger(song.mybox.size) && song.mybox.size >= 0))
+      );
     case 'jellyfin':
       return !!song.ref && typeof song.ref.accountScope === 'string' && typeof song.ref.remoteId === 'string';
     default:

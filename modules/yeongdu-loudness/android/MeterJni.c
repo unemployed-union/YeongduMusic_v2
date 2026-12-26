@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <math.h>
 #include <stdint.h>
 #include "Meter.h"
 
@@ -10,7 +11,7 @@ JNIEXPORT jlong JNICALL JNI_METHOD(create)(JNIEnv *env, jobject self, jint rate,
 
 JNIEXPORT jboolean JNICALL JNI_METHOD(push)(JNIEnv *env, jobject self, jlong handle,
                                             jfloatArray samples, jint count, jint channels) {
-  if (count <= 0 || count > (*env)->GetArrayLength(env, samples) ||
+  if (handle == 0 || !samples || count <= 0 || count > (*env)->GetArrayLength(env, samples) ||
       (channels != 1 && channels != 2) || count % channels) {
     return JNI_FALSE;
   }
@@ -18,19 +19,29 @@ JNIEXPORT jboolean JNICALL JNI_METHOD(push)(JNIEnv *env, jobject self, jlong han
   if (!pcm) {
     return JNI_FALSE;
   }
-  int ok = yd_push((YDMeter *)(intptr_t)handle, pcm, pcm + 1, count / channels, channels);
+  const float *right = channels == 2 ? pcm + 1 : NULL;
+  int ok = yd_push((YDMeter *)(intptr_t)handle, pcm, right, count / channels, channels);
   (*env)->ReleaseFloatArrayElements(env, samples, pcm, JNI_ABORT);
   return ok;
 }
 
 JNIEXPORT jdouble JNICALL JNI_METHOD(integrated)(JNIEnv *env, jobject self, jlong handle) {
+  if (handle == 0) {
+    return -INFINITY;
+  }
   return yd_integrated((YDMeter *)(intptr_t)handle);
 }
 
 JNIEXPORT jdouble JNICALL JNI_METHOD(peak)(JNIEnv *env, jobject self, jlong handle) {
+  if (handle == 0) {
+    return -INFINITY;
+  }
   return yd_true_peak((YDMeter *)(intptr_t)handle);
 }
 
 JNIEXPORT void JNICALL JNI_METHOD(destroy)(JNIEnv *env, jobject self, jlong handle) {
+  if (handle == 0) {
+    return;
+  }
   yd_destroy((YDMeter *)(intptr_t)handle);
 }

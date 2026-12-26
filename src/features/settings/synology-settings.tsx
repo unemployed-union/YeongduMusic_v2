@@ -1,6 +1,7 @@
 import { Text } from '@/components/text';
 import { TextInput } from '@/components/text-input';
 import { useColors } from '@/theme/tokens';
+import { foregroundColor } from '@/theme/appearance';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ActivityIndicator, Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { useSynologySettings } from './use-synology-settings';
@@ -23,7 +24,27 @@ export function SynologySettings() {
     testAddress,
     changeAddress,
     leave,
+    openLogin,
   } = useSynologySettings();
+  const primaryTextColor = foregroundColor(colors.tint);
+  if (mode === 'setup') {
+    return (
+      <>
+        <Text style={[styles.section, { color: colors.muted, marginTop: 0 }]}>NAS 연결</Text>
+        <Text style={[styles.note, { color: colors.muted, marginBottom: 16 }]}>
+          Synology Audio Station에 로그인하면 보관함·스트리밍·가사·원본 파일 편집을 함께 사용할 수
+          있습니다.
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={openLogin}
+          style={[styles.changeButton, { backgroundColor: colors.tint }]}
+        >
+          <Text style={[styles.changeText, { color: primaryTextColor }]}>NAS 로그인</Text>
+        </Pressable>
+      </>
+    );
+  }
   return (
     <>
       <Text style={[styles.section, { color: colors.muted, marginTop: 0 }]}>연결</Text>
@@ -31,7 +52,7 @@ export function SynologySettings() {
         style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.separator }]}
       >
         <View style={[styles.icon, { backgroundColor: colors.tint }]}>
-          <Ionicons name="server-outline" size={23} color="white" />
+          <Ionicons name="server-outline" size={23} color={primaryTextColor} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.name, { color: colors.text }]}>
@@ -102,7 +123,12 @@ export function SynologySettings() {
         {busy ? (
           <ActivityIndicator color={colors.muted} />
         ) : (
-          <Text style={[styles.changeText, !validInput && { color: colors.muted }]}>
+          <Text
+            style={[
+              styles.changeText,
+              { color: validInput ? primaryTextColor : colors.muted },
+            ]}
+          >
             주소 변경 후 다시 로그인
           </Text>
         )}

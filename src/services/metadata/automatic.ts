@@ -90,6 +90,8 @@ export async function runAutomaticMetadata(
     }
     if (!signal.aborted && scanned) {
       useWebMetadataStore.setState({ status: `${scanned}곡 확인 · ${applied}곡 정보 적용` });
+    } else if (!signal.aborted) {
+      useWebMetadataStore.setState({ status: null });
     }
   } catch (cause) {
     if (!signal.aborted) {

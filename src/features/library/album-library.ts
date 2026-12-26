@@ -1,5 +1,12 @@
 import type { Album, Page, Song } from '@/types/music';
 
+const nameCollator =
+  typeof Intl !== 'undefined' && typeof Intl.Collator === 'function'
+    ? new Intl.Collator()
+    : null;
+const compareNames = (a: string, b: string) =>
+  nameCollator ? nameCollator.compare(a, b) : a.localeCompare(b);
+
 // Song.list/song_tag and getsongcover have been checked against the NAS.
 // Do not depend on an Album.list cover field or a server-side album filter.
 export function albumId(song: Song, groupByTitle = false): string {
@@ -91,7 +98,7 @@ export function albumsFromSongs(
     }
   }
   const items = [...albums.values()].sort(
-    (a, b) => a.title.localeCompare(b.title) || a.artist.localeCompare(b.artist),
+    (a, b) => compareNames(a.title, b.title) || compareNames(a.artist, b.artist),
   );
   return { items, total: items.length, stale: library.stale };
 }

@@ -19,7 +19,12 @@ export function artworkScope(uri: string): string | null {
   if (!uri.startsWith(PREFIX)) {
     return null;
   }
-  const parts: unknown = JSON.parse(uri.slice(PREFIX.length));
+  let parts: unknown;
+  try {
+    parts = JSON.parse(uri.slice(PREFIX.length));
+  } catch {
+    throw new JellyfinError('앨범 아트 참조가 올바르지 않습니다.');
+  }
   if (
     !Array.isArray(parts) ||
     parts.length !== 3 ||

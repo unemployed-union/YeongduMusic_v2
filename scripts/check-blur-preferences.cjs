@@ -67,7 +67,7 @@ async function checkUI() {
   const useBlurPreferences = select => select ? select(state()) : state();
   const palette = load('src/theme/tokens.shared.ts', { 'react-native': {}, '@/stores/theme-preferences': {}, './mode': {} }).palette;
   let scheme = 'light', cursor = 0; const slots = [];
-  const ui = { react: { useEffect: fn => fn(), useState: initial => { const i = cursor++; if (!(i in slots)) slots[i] = initial; return [slots[i], value => { slots[i] = value; }]; } }, 'react/jsx-runtime': { jsx, jsxs: jsx },
+  const ui = { react: { useEffect: fn => fn(), useMemo: fn => fn(), useState: initial => { const i = cursor++; if (!(i in slots)) slots[i] = initial; return [slots[i], value => { slots[i] = value; }]; } }, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { View: 'View', Pressable: 'Button', ActivityIndicator: 'Spinner', StyleSheet: { create: value => value, absoluteFill: {} } },
     '@expo/vector-icons/Ionicons': { __esModule: true, default: 'Icon' }, '@/components/text': { Text: 'Text' },
     '@/components/animated-switch': { AnimatedSwitch: 'Switch' }, './settings-menu-layout': { useSettingsMenuIconStyle: () => ({}), settingsMenuStyles: { row: {}, icon: {} } },

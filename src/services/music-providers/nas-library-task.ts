@@ -15,6 +15,10 @@ function nasTask(client: QueryClient, identity: string) {
   const key = ['song-library', identity];
   const deletions = createDeletionTracker();
   const task = createLibrarySyncTask({
+    // A route handoff can briefly leave zero observers. Finish this scan,
+    // but never schedule another while there is no foreground demand.
+    finishOnRelease: true,
+    maxAutomaticFailures: 3,
     hydrate: async () => {
       await hydrateNasLibrary();
       const context = nasLibraryContext();

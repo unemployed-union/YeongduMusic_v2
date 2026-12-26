@@ -21,6 +21,10 @@ export function useLyricScroll(active: number, synced: boolean, layoutKey: unkno
   const moving = useSharedValue(false);
   const allowed = useSharedValue(true);
   const reduceMotion = useReducedMotion();
+  const reduceMotionRef = useRef(reduceMotion);
+  useEffect(() => {
+    reduceMotionRef.current = reduceMotion;
+  }, [reduceMotion]);
   const cells = useRef(new Map<number, CellLayout>());
   const viewport = useRef(0);
   const contentHeight = useRef(0);
@@ -55,10 +59,10 @@ export function useLyricScroll(active: number, synced: boolean, layoutKey: unkno
           scrollTo(list, 0, next, animate);
         },
         offset,
-        animated && !reduceMotion,
+        animated && !reduceMotionRef.current,
       );
     },
-    [actual, allowed, destination, list, moving, reduceMotion],
+    [actual, allowed, destination, list, moving],
   );
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -198,7 +202,7 @@ export function useLyricScroll(active: number, synced: boolean, layoutKey: unkno
   );
   const onScrollToIndexFailed = useCallback(
     ({ index, averageItemLength }: { index: number; averageItemLength: number }) => {
-      if (target.current !== index || attempts.current >= 3) {
+      if (target.current !== index || attempts.current > 3) {
         return;
       }
       moveTo(Math.max(0, averageItemLength * index), false);

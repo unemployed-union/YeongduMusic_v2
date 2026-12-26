@@ -12,7 +12,6 @@ import Animated, {
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
   withTiming,
 } from 'react-native-reanimated';
 import { useColors } from '@/theme/tokens';
@@ -103,8 +102,14 @@ function AndroidScrollEdgeFade({
   const metrics = useRef<Metrics>(INITIAL_METRICS);
   const position = useSharedValue(INITIAL_METRICS);
   const opacity = useSharedValue(0);
+  const indicatorVisible = useRef(false);
+  const fadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
+      if (fadeTimer.current !== null) {
+        clearTimeout(fadeTimer.current);
+        fadeTimer.current = null;
+      }
       cancelAnimation(opacity);
     },
     [opacity],
@@ -141,8 +146,18 @@ function AndroidScrollEdgeFade({
         insetBottom: contentInset?.bottom ?? 0,
       };
       position.set(metrics.current);
-      opacity.set(0.5);
-      opacity.set(withDelay(700, withTiming(0, { duration: 250 })));
+      if (!indicatorVisible.current) {
+        opacity.set(0.5);
+        indicatorVisible.current = true;
+      }
+      if (fadeTimer.current !== null) {
+        clearTimeout(fadeTimer.current);
+      }
+      fadeTimer.current = setTimeout(() => {
+        fadeTimer.current = null;
+        indicatorVisible.current = false;
+        opacity.set(withTiming(0, { duration: 250 }));
+      }, 700);
       originalScroll?.(event);
     },
     [originalScroll, position, opacity],

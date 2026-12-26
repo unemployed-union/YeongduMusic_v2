@@ -18,7 +18,25 @@ export type PresetEditorProps = {
   onRetryLibrary?: () => void;
 };
 
-export function usePresetEditor(preset: HiddenPreset, songs: Song[]) {
+const songSearchCache = new WeakMap<Song, { raw: string; normalized: string }>();
+
+function normalizedSongText(song: Song): string {
+  const raw = `${song.title} ${song.artist} ${song.album} ${song.path ?? ''}`;
+  const cached = songSearchCache.get(song);
+  if (cached && cached.raw === raw) {
+    return cached.normalized;
+  }
+  const normalized = raw.normalize('NFKC').toLocaleLowerCase();
+  songSearchCache.set(song, { raw, normalized });
+  return normalized;
+}
+
+export function usePresetEditor(
+  preset: HiddenPreset,
+  songs: Song[],
+  options: { includeFolderTreeRows?: boolean } = {},
+) {
+  const includeFolderTreeRows = options.includeFolderTreeRows ?? true;
   const [name, setName] = useState(preset.name);
   const [songIds, setSongIds] = useState(preset.songIds);
   const [folders, setFolders] = useState(() => preset.folders.map(normalizeFolder));
@@ -31,25 +49,37 @@ export function usePresetEditor(preset: HiddenPreset, songs: Song[]) {
   const folderList = useMemo(() => foldersForSongs(songs), [songs]);
   const tree = useMemo(() => buildFolderTree(folderList, folders), [folderList, folders]);
   const filtering = !!term.trim() || selectedOnly;
+  const filteredSongs = useMemo(() => {
+    const match = term.trim().normalize('NFKC').toLocaleLowerCase();
+    if (!match) {
+      return songs;
+    }
+    return songs.filter((song) => normalizedSongText(song).includes(match));
+  }, [songs, term]);
   const choices = useMemo<Choice[]>(() => {
     if (tab === 'folder') {
+      if (!includeFolderTreeRows) {
+        return [];
+      }
       return visibleFolderRows(tree, expanded, selectedFolders, term, selectedOnly).map(
         (folder) => ({ kind: 'folder', ...folder }),
       );
     }
-    const match = term.trim().normalize('NFKC').toLocaleLowerCase();
-    return songs
-      .filter(
-        (song) =>
-          (!selectedOnly || selectedSongs.has(song.id)) &&
-          [song.title, song.artist, song.album, song.path ?? '']
-            .join(' ')
-            .normalize('NFKC')
-            .toLocaleLowerCase()
-            .includes(match),
-      )
-      .map((song) => ({ kind: 'song', song }));
-  }, [tree, expanded, songs, tab, term, selectedOnly, selectedFolders, selectedSongs]);
+    const items = selectedOnly
+      ? filteredSongs.filter((song) => selectedSongs.has(song.id))
+      : filteredSongs;
+    return items.map((song) => ({ kind: 'song', song }));
+  }, [
+    includeFolderTreeRows,
+    tree,
+    expanded,
+    tab,
+    term,
+    selectedOnly,
+    selectedFolders,
+    selectedSongs,
+    filteredSongs,
+  ]);
   function toggle(choice: Choice) {
     if (choice.kind === 'folder') {
       setFolders((current) =>

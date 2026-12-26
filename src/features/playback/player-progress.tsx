@@ -63,7 +63,7 @@ export function PlayerProgress({
         playHaptic('seek');
         const playOnSeek = usePlaybackPreferences.getState().playOnSeek;
         if (!ios) {
-          void seek(value, playOnSeek);
+          void seek(value, playOnSeek).catch(() => {});
           return;
         }
         setDraft(value);

@@ -246,7 +246,9 @@ async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
     return value;
   }
   try {
-    return await Promise.race([interruption, request()]);
+    const work = request();
+    work.catch(() => {});
+    return await Promise.race([interruption, work]);
   } finally {
     clearTimeout(timer);
     init?.signal?.removeEventListener('abort', onAbort);
@@ -401,7 +403,11 @@ export class SynologyClient {
   ): Promise<Record<string, unknown>> {
     return object(parseEnvelope(await fetchJson(this.endpoint(api, method, params), { signal })));
   }
-  async checkSession(signal?: AbortSignal): Promise<void> {
+  async checkSession(signal?: AbortSignal, scope: 'full' | 'songs' = 'full'): Promise<void> {
+    if (scope === 'songs') {
+      await this.songs({ offset: 0, limit: 1, signal });
+      return;
+    }
     await Promise.all([
       this.songs({ offset: 0, limit: 1, signal }),
       this.albums({ offset: 0, limit: 1, signal }),

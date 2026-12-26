@@ -98,6 +98,9 @@ export default function SearchScreen() {
         <FlatList
           key={term.trim()}
           data={songs}
+          windowSize={7}
+          initialNumToRender={10}
+          maxToRenderPerBatch={8}
           keyExtractor={(song) => song.id}
           contentContainerStyle={[
             styles.list,

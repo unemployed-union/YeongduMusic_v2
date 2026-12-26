@@ -229,6 +229,7 @@ async function main() {
       cachePage: async (_, page) => {
         assert(!JSON.stringify(page).includes(session.token));
       },
+      clearLibraryCache: async () => {},
     },
     '@/services/jellyfin/api': sessionApi,
     '@/services/jellyfin/library': library,

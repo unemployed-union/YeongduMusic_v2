@@ -1,9 +1,11 @@
 import { File } from 'expo-file-system';
 import * as SQLite from 'expo-sqlite';
+import { createSerialQueue } from '@/services/async/serial-queue';
 import type { Song } from '@/types/music';
 import { validLoudness, type Loudness } from './gain';
 
 const entries = new Map<string, Loudness>();
+const writes = createSerialQueue();
 let db: Promise<SQLite.SQLiteDatabase> | undefined;
 let epoch = 0;
 
@@ -23,19 +25,27 @@ function open() {
 }
 
 export function cacheKey(song: Song, uri: string): string | undefined {
-  if (song.source === 'local' || song.source === 'mybox') {
+  if (song.source === 'local') {
     const file = new File(uri);
     const modified = file.modificationTime;
     if (modified && file.size > 0) {
       return JSON.stringify([
         song.source,
         song.id,
-        song.local?.fileName ?? song.mybox?.connectionId,
-        song.mybox?.modifiedTime,
+        song.local?.fileName,
+        undefined,
         modified,
         file.size,
       ]);
     }
+  } else if (song.source === 'mybox' && song.mybox.modifiedTime) {
+    return JSON.stringify([
+      'mybox',
+      song.mybox.connectionId,
+      song.id,
+      song.mybox.modifiedTime,
+      song.mybox.size,
+    ]);
   } else if (song.source === 'drive' && song.drive.modifiedTime) {
     return JSON.stringify([
       'drive',
@@ -84,30 +94,34 @@ export async function warmCache() {
 
 export async function remember(key: string, info: Loudness) {
   const revision = epoch;
-  const database = await open();
-  if (revision !== epoch || !validLoudness(info)) {
-    return;
-  }
-  entries.delete(key);
-  entries.set(key, info);
-  if (entries.size > 1000) {
-    const oldest = entries.keys().next().value;
-    if (oldest !== undefined) {
-      entries.delete(oldest);
+  await writes.run(async () => {
+    const database = await open();
+    if (revision !== epoch || !validLoudness(info)) {
+      return;
     }
-  }
-  await database.runAsync(
-    'INSERT OR REPLACE INTO measurements VALUES (?, ?)',
-    key,
-    JSON.stringify(info),
-  );
-  await database.execAsync(
-    'DELETE FROM measurements WHERE rowid <= (SELECT rowid FROM measurements ORDER BY rowid DESC LIMIT 1 OFFSET 1000)',
-  );
+    entries.delete(key);
+    entries.set(key, info);
+    if (entries.size > 1000) {
+      const oldest = entries.keys().next().value;
+      if (oldest !== undefined) {
+        entries.delete(oldest);
+      }
+    }
+    await database.runAsync(
+      'INSERT OR REPLACE INTO measurements VALUES (?, ?)',
+      key,
+      JSON.stringify(info),
+    );
+    await database.execAsync(
+      'DELETE FROM measurements WHERE rowid <= (SELECT rowid FROM measurements ORDER BY rowid DESC LIMIT 1 OFFSET 1000)',
+    );
+  });
 }
 
 export async function clearCache() {
   epoch++;
   entries.clear();
-  await (await open()).execAsync('DELETE FROM measurements');
+  await writes.run(async () => {
+    await (await open()).execAsync('DELETE FROM measurements');
+  });
 }

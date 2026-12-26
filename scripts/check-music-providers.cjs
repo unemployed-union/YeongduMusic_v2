@@ -117,6 +117,7 @@ async function main() {
   };
   const tasks = loadSource('src/services/music-providers/library-tasks.ts', {
     './registry': { musicProviders: [libraryProvider] },
+    './nas-library-task': { markNasLibraryDirty() {} },
     './library-snapshots': { librarySnapshotKey: (...parts) => JSON.stringify(parts), readLibrarySnapshot: async () => null, writeLibrarySnapshot: async () => {} },
   });
   const stopFirst = tasks.acquireProviderLibraries('all');

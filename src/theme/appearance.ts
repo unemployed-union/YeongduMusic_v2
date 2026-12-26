@@ -1,4 +1,21 @@
-import type { AppColors } from './tokens';
+export type AppColors = {
+  rowPressed: string;
+  rowSelected: string;
+  background: string;
+  surface: string;
+  text: string;
+  muted: string;
+  separator: string;
+  tint: string;
+  tab: string;
+  mini: string;
+  chromeBorder: string;
+  chromeMuted: string;
+  miniControl: string;
+  switchThumbOff: string;
+  switchThumbOn: string;
+  switchThumbDisabled: string;
+};
 
 export const APPEARANCE_FIELDS = [
   'accent',

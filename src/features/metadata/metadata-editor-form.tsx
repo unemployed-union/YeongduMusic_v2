@@ -19,7 +19,14 @@ import { useColors } from '@/theme/tokens';
 import { useAuthStore } from '@/stores/auth';
 import { useSongMetadataStore } from '@/stores/song-metadata';
 import { privacyScope } from '@/features/hidden-music/rules';
-import { applyMetadata, METADATA_FIELDS, metadataDraft, metadataKey, parseMetadata } from './rules';
+import {
+  applyMetadata,
+  METADATA_FIELDS,
+  metadataDraft,
+  metadataKey,
+  parseMetadata,
+  type MetadataDraft,
+} from './rules';
 import { fileWriteDescription, fileWriteUnavailable } from './file-options';
 import { MetadataWebOptions } from './metadata-web-options';
 import type { Page, Song } from '@/types/music';
@@ -42,9 +49,15 @@ export function MetadataEditorForm({
   const scope = privacyScope(auth.mode, auth.session);
   const key = metadataKey(song, scope);
   const [originalKey] = useState(key);
-  const [draft, setDraft] = useState(() =>
-    metadataDraft(applyMetadata(song, key ? store.patches[key] : undefined)),
-  );
+  const [draftState, setDraftState] = useState<{
+    loaded: boolean;
+    dirty: boolean;
+    draft: MetadataDraft;
+  }>(() => ({
+    loaded: store.ready,
+    dirty: false,
+    draft: metadataDraft(applyMetadata(song, key ? store.patches[key] : undefined)),
+  }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [writeFile, setWriteFile] = useState(false);
@@ -63,6 +76,22 @@ export function MetadataEditorForm({
       mounted.current = false;
     };
   }, []);
+  const draft =
+    store.ready && !draftState.loaded && !draftState.dirty
+      ? metadataDraft(applyMetadata(song, key ? store.patches[key] : undefined))
+      : draftState.draft;
+  const setDraft = (
+    update: MetadataDraft | ((current: MetadataDraft) => MetadataDraft),
+  ) => {
+    setDraftState((current) => {
+      const base =
+        store.ready && !current.loaded && !current.dirty
+          ? metadataDraft(applyMetadata(song, key ? store.patches[key] : undefined))
+          : current.draft;
+      const next = typeof update === 'function' ? update(base) : update;
+      return { loaded: true, dirty: true, draft: next };
+    });
+  };
   useEffect(() => {
     if (!toast) {
       return;
@@ -146,33 +175,20 @@ export function MetadataEditorForm({
             }
           });
           fileMessage = result.message;
-          const { markStoredLibraryDirty } = await import('@/services/music-providers/stored-library-task');
-          if (!song.source || song.source === 'nas') {
-            const { markNasLibraryDirty } = await import('@/services/music-providers/nas-library-task');
-            markNasLibraryDirty();
-          } else {
-            markStoredLibraryDirty(song.source);
-          }
           const latestAuth = useAuthStore.getState();
           if (
             metadataKey(song, privacyScope(latestAuth.mode, latestAuth.session)) !== originalKey
           ) {
             throw new Error('계정이 변경되어 현재 화면의 앱 정보는 저장하지 않았습니다.');
           }
-          if (!song.source || song.source === 'nas') {
-            queryClient.setQueryData<Page<Song>>(
-              ['song-library', libraryIdentity(latestAuth.mode, latestAuth.session)],
-              (page) =>
-                page
-                  ? {
-                      ...page,
-                      items: page.items.map((item) =>
-                        item.id === result.song.id ? result.song : item,
-                      ),
-                    }
-                  : page,
-            );
-          }
+          const { commitWrittenSongToLibrary } = await import(
+            '@/services/music-providers/library-tasks'
+          );
+          commitWrittenSongToLibrary(
+            queryClient,
+            libraryIdentity(latestAuth.mode, latestAuth.session),
+            result.song,
+          );
         }
         await store.save(originalKey, fields);
       }

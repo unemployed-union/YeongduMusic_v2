@@ -157,8 +157,12 @@ export function applyMetadataLibrary(
   patches: MetadataPatches,
   nasScope: string | null,
 ): Page<Song> {
+  const hasPatches = Object.keys(patches).length > 0;
   let changed = false;
   const items = library.items.map((song) => {
+    if (!hasPatches && !song.metadataOriginal) {
+      return song;
+    }
     const key = metadataKey(song, nasScope);
     const updated = applyMetadata(song, key ? patches[key] : undefined);
     changed ||= updated !== song;

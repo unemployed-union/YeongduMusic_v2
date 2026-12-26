@@ -418,6 +418,8 @@ exports.cloudFixtures = (globals = {}, dependencies = {}) => {
     './database': 'src/services/local-music/database.ts',
     './files': 'src/services/local-music/files.ts',
     './metadata-recovery': 'src/services/local-music/metadata-recovery.ts',
+    '@/services/async/serial-queue': 'src/services/async/serial-queue.ts',
+    '@/services/preferences/secure-slot': 'src/services/preferences/secure-slot.ts',
     '@/services/music-providers/cache': 'src/services/music-providers/cache.ts',
   })) modules[name] = lazySource(file);
   return modules;

@@ -20,6 +20,7 @@ import { usePlaylistStore } from '@/stores/playlists';
 import { useHiddenMusicStore } from '@/stores/hidden-music';
 import { hiddenMatcher } from '@/features/hidden-music/rules';
 import { useColors } from '@/theme/tokens';
+import { foregroundColor } from '@/theme/appearance';
 import type { Song } from '@/types/music';
 import { useLiquidGlass } from '@/theme/liquid-glass';
 import { GlassBackdrop } from '@/components/glass-backdrop';
@@ -83,7 +84,7 @@ export function PlaylistSheet({
             },
             glass.supported && {
               borderRadius: 20,
-              marginHorizontal: insets.left + 12,
+              marginLeft: insets.left + 12,
               marginRight: insets.right + 12,
               marginBottom: Math.max(insets.bottom, 12),
               paddingBottom: 16,
@@ -308,7 +309,8 @@ export function AddToPlaylistDialog({
     try {
       if (id) {
         const preset = store.profile.presets.find((item) => item.id === id);
-        const added = ids.filter((value) => !preset?.songIds.includes(value)).length;
+        const existingIds = new Set(preset?.songIds);
+        const added = ids.filter((value) => !existingIds.has(value)).length;
         await store.addSongs(id, ids);
         setMessage(
           added ? `${preset?.name}에 ${added}곡을 추가했습니다.` : '이미 모두 저장된 곡입니다.',
@@ -392,7 +394,9 @@ export function AddToPlaylistDialog({
                   },
                 ]}
               >
-                <Text style={styles.primaryText}>새 목록으로 저장</Text>
+                <Text style={[styles.primaryText, { color: foregroundColor(colors.tint) }]}>
+                  새 목록으로 저장
+                </Text>
               </Pressable>
               {visiblePlaylists(store.profile.presets, privacy.profile.hiddenPlaylistIds).map(
                 (preset) => (

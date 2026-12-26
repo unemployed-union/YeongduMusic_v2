@@ -1,4 +1,6 @@
 import { createSerialQueue } from '@/services/async/serial-queue';
+import { deleteSecureValue, writeSecureValueWithRollback } from '@/services/preferences/secure-slot';
+import { clearLibraryCache } from '@/services/music-providers/cache';
 import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
@@ -30,7 +32,7 @@ type State = {
   bootstrap: () => Promise<void>;
   connect: (input: S3Input) => Promise<void>;
   disconnect: () => Promise<void>;
-  refresh: () => Promise<void>;
+  refresh: (signal?: AbortSignal) => Promise<void>;
   cancelLibrary: () => void;
   cancel: () => void;
   source: (song: Song) => Promise<{ uri: string }>;
@@ -132,20 +134,20 @@ export const useS3Store = create<State>((set, get) => {
           }
         });
         await exclusive(async () => {
-          if (!current(generation)) {
-            return;
-          }
-          await SecureStore.setItemAsync(KEY, JSON.stringify(connection));
-          // Cleanup remains inside the write barrier; it cannot delete a newer connection.
-          if (!current(generation)) {
-            await SecureStore.deleteItemAsync(KEY);
-          }
+          await writeSecureValueWithRollback(KEY, JSON.stringify(connection), () =>
+            current(generation),
+          );
         });
         if (!current(generation)) {
           return;
         }
         credentials = connection;
-        set({ connection: publicS3Connection(connection), songs });
+        set({
+          connection: publicS3Connection(connection),
+          songs,
+          validatedAt: Date.now(),
+          stale: false,
+        });
       } catch (error) {
         if (current(generation)) {
           set({ error: message(error) });
@@ -161,10 +163,9 @@ export const useS3Store = create<State>((set, get) => {
       try {
         supported();
         await exclusive(async () => {
-          if (current(generation)) {
-            await SecureStore.deleteItemAsync(KEY);
-          }
+          await deleteSecureValue(KEY, () => current(generation));
         });
+        void clearLibraryCache('s3:').catch(() => {});
       } catch {
         if (current(generation)) {
           set({
@@ -180,6 +181,7 @@ export const useS3Store = create<State>((set, get) => {
     cancel: () => {
       request?.abort();
       request = null;
+      fullRequest = null;
       set({
         generation: get().generation + 1,
         ready: true,
@@ -196,7 +198,7 @@ export const useS3Store = create<State>((set, get) => {
         set({ loading: false });
       }
     },
-    refresh: () => {
+    refresh: (signal) => {
       if (fullRequest) {
         return fullRequest;
       }
@@ -209,6 +211,11 @@ export const useS3Store = create<State>((set, get) => {
         request?.abort();
         const task = new AbortController();
         request = task;
+        const abortFromCaller = () => task.abort();
+        signal?.addEventListener('abort', abortFromCaller, { once: true });
+        if (signal?.aborted) {
+          abortFromCaller();
+        }
         set({ loading: true, scanned: 0, error: null });
         try {
           const songs = await loadS3Songs(connection, task.signal, (scanned) => {
@@ -216,15 +223,26 @@ export const useS3Store = create<State>((set, get) => {
               set({ scanned });
             }
           });
+          if (signal?.aborted) {
+            throw new S3RequestError('S3 요청이 취소되었습니다.');
+          }
           if (current(generation) && request === task && !task.signal.aborted) {
-            set({ songs: reuseLibraryItems(get().songs, songs), validatedAt: Date.now(), stale: false });
+            set({
+              songs: reuseLibraryItems(get().songs, songs),
+              validatedAt: Date.now(),
+              stale: false,
+            });
           }
         } catch (error) {
+          if (signal?.aborted) {
+            throw new S3RequestError('S3 요청이 취소되었습니다.');
+          }
           if (current(generation) && request === task && !task.signal.aborted) {
             set({ error: message(error) });
             throw error;
           }
         } finally {
+          signal?.removeEventListener('abort', abortFromCaller);
           if (current(generation) && request === task) {
             request = null;
             set({ loading: false });
@@ -232,11 +250,13 @@ export const useS3Store = create<State>((set, get) => {
         }
       })();
       fullRequest = work;
-      void work.finally(() => {
-        if (fullRequest === work) {
-          fullRequest = null;
-        }
-      }).catch(() => {});
+      void work
+        .finally(() => {
+          if (fullRequest === work) {
+            fullRequest = null;
+          }
+        })
+        .catch(() => {});
       return work;
     },
     recordWrittenSong: (song) => {
@@ -245,6 +265,7 @@ export const useS3Store = create<State>((set, get) => {
       }
       request?.abort();
       request = null;
+      fullRequest = null;
       set((state) => ({
         songs: state.songs.map((item) => (item.id === song.id ? song : item)),
         loading: false,

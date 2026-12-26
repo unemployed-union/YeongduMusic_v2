@@ -14,10 +14,12 @@ import { playAndOpenPlayer } from '@/features/playback/play-and-open-player';
 import { usePlaylistStore } from '@/stores/playlists';
 import { useHiddenMusicStore } from '@/stores/hidden-music';
 import { useColors } from '@/theme/tokens';
+import { foregroundColor } from '@/theme/appearance';
 
 export default function PlaylistScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
+  const primaryTextColor = foregroundColor(colors.tint);
   const store = usePlaylistStore();
   const query = useSongs();
   const privacy = useHiddenMusicStore();
@@ -74,6 +76,9 @@ export default function PlaylistScreen() {
         <TabScrollEdgeFade>
           <FlatList
             data={songs}
+            windowSize={7}
+            initialNumToRender={10}
+            maxToRenderPerBatch={8}
             keyExtractor={(song) => song.id}
             contentContainerStyle={styles.list}
             ListHeaderComponent={
@@ -114,8 +119,8 @@ export default function PlaylistScreen() {
                       { backgroundColor: colors.tint, opacity: songs.length ? 1 : 0.5 },
                     ]}
                   >
-                    <Ionicons name="play" size={20} color="white" />
-                    <Text style={styles.primaryText}>전체 재생</Text>
+                    <Ionicons name="play" size={20} color={primaryTextColor} />
+                    <Text style={[styles.primaryText, { color: primaryTextColor }]}>전체 재생</Text>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
