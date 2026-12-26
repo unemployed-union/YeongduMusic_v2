@@ -269,45 +269,9 @@ class NativeHelpersTest {
   console.log('PASS: Android native helper & Drive Picker JUnit tests passed.');
 
   // 2. Compile production YeongduLoudnessModule.kt and YeongduDrivePickerModule.kt
-  // against the REAL Android SDK android.jar + minimal Expo / Play Services stubs.
-  const expoStubs = write('ExpoStubs.kt', `package expo.modules.kotlin
-interface Promise {
-  fun resolve(value: Any?)
-  fun reject(code: String, message: String?, cause: Throwable?)
-}
-class AppContext {
-  val reactContext: android.content.Context? = null
-  val currentActivity: android.app.Activity? = null
-}`);
-  const expoModuleStubs = write('ExpoModuleStubs.kt', `package expo.modules.kotlin.modules
-import expo.modules.kotlin.AppContext
-import expo.modules.kotlin.Promise
-import android.app.Activity
-import android.content.Intent
-class ActivityResult(val requestCode: Int, val resultCode: Int, val data: Intent?)
-open class Module {
-  open val appContext: AppContext = AppContext()
-  open fun definition(): ModuleDefinition = ModuleDefinition {}
-}
-class ModuleDefinitionBuilder {
-  fun Name(name: String) {}
-  fun OnDestroy(body: () -> Unit) {}
-  fun OnActivityDestroys(body: () -> Unit) {}
-  fun OnActivityResult(body: (Activity, ActivityResult) -> Unit) {}
-  fun Function(name: String, body: () -> Any?) {}
-  @JvmName("fn1")
-  inline fun <reified P0, R> Function(name: String, body: (P0) -> R) {}
-  fun AsyncFunction(name: String, body: () -> Any?) {}
-  @JvmName("asyncFn1")
-  inline fun <reified P0, R> AsyncFunction(name: String, body: (P0) -> R) {}
-  @JvmName("asyncFn1Promise")
-  inline fun <reified P0> AsyncFunction(name: String, body: (P0, Promise) -> Unit) {}
-  @JvmName("asyncFn2Promise")
-  inline fun <reified P0, reified P1> AsyncFunction(name: String, body: (P0, P1, Promise) -> Unit) {}
-}
-class ModuleDefinition(block: ModuleDefinitionBuilder.() -> Unit) {
-  init { ModuleDefinitionBuilder().block() }
-}`);
+  // against the REAL Android SDK android.jar and, when available, the REAL
+  // compiled expo-modules-core classes.jar so supertype member clashes (such as
+  // Module.registry / Module.runtime) fail here instead of only in Gradle.
   const gmsStubs = write('GmsStubs.kt', `package com.google.android.gms.common.api
 class Scope(val scopeUri: String)`);
   const gmsAuthStubs = write('GmsAuthStubs.kt', `package com.google.android.gms.auth.api.identity
@@ -349,17 +313,99 @@ object Identity {
   fun getAuthorizationClient(activity: Activity): AuthorizationClient = AuthorizationClient()
 }`);
 
-  kotlinc([stdlibJar, androidJar], stubsOut, [expoStubs, expoModuleStubs, gmsStubs, gmsAuthStubs]);
-  kotlinc(
-    [stdlibJar, androidJar, stubsOut],
-    moduleOut,
-    [
-      ...helperSources,
-      path.join(root, 'modules/yeongdu-loudness/android/src/main/java/expo/modules/yeongduloudness/YeongduLoudnessModule.kt'),
-      path.join(root, 'modules/yeongdu-drive-picker/android/src/main/java/expo/modules/yeongdudrivepicker/YeongduDrivePickerModule.kt'),
-    ],
-  );
-  console.log('PASS: production YeongduLoudnessModule.kt and YeongduDrivePickerModule.kt compile cleanly against real Android SDK android.jar.');
+  const moduleSources = [
+    ...helperSources,
+    path.join(root, 'modules/yeongdu-loudness/android/src/main/java/expo/modules/yeongduloudness/YeongduLoudnessModule.kt'),
+    path.join(root, 'modules/yeongdu-drive-picker/android/src/main/java/expo/modules/yeongdudrivepicker/YeongduDrivePickerModule.kt'),
+  ];
+  const realExpoJars = [
+    path.join(root, 'node_modules/expo-modules-core/android/build/intermediates/compile_library_classes_jar/release/bundleLibCompileToJarRelease/classes.jar'),
+    path.join(root, 'node_modules/expo-modules-core/android/build/intermediates/compile_library_classes_jar/debug/bundleLibCompileToJarDebug/classes.jar'),
+  ];
+  const realExpoJar = realExpoJars.find((candidate) => fs.existsSync(candidate));
+
+  if (realExpoJar) {
+    const coroutinesJar = findJar('org.jetbrains.kotlinx', 'kotlinx-coroutines-core-jvm');
+    kotlinc([stdlibJar, androidJar], stubsOut, [gmsStubs, gmsAuthStubs]);
+    kotlinc([stdlibJar, androidJar, realExpoJar, coroutinesJar, stubsOut], moduleOut, moduleSources);
+    console.log('PASS: production YeongduLoudnessModule.kt and YeongduDrivePickerModule.kt compiled against REAL expo-modules-core classes.jar + android.jar (Play Services stubbed; not a full Gradle build).');
+  } else {
+    // Mirror every non-private member declared on real expo.modules.kotlin.modules.Module
+    // so name clashes are caught even before an Android Gradle build produces classes.jar.
+    const realModuleKt = fs.readFileSync(
+      path.join(root, 'node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/modules/Module.kt'),
+      'utf8',
+    );
+    for (const member of ['runtime', 'runtimeContext', 'appContext', 'registry', 'sendEvent', 'converters']) {
+      assert(realModuleKt.includes(member), `Expected expo-modules-core Module.kt to declare ${member}`);
+    }
+    const expoStubs = write('ExpoStubs.kt', `package expo.modules.kotlin
+interface Promise {
+  fun resolve(value: Any?)
+  fun reject(code: String, message: String?, cause: Throwable?)
+}
+class AppContext {
+  val reactContext: android.content.Context? = null
+  val currentActivity: android.app.Activity? = null
+  val registry: Any = Any()
+}`);
+    const expoModuleStubs = write('ExpoModuleStubs.kt', `package expo.modules.kotlin.modules
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.Promise
+class ActivityResult(val requestCode: Int, val resultCode: Int, val data: Intent?)
+open class Module {
+  open val appContext: AppContext = AppContext()
+  val runtime: Any get() = Any()
+  @Deprecated("Use 'runtime' property instead.")
+  val runtimeContext: Any get() = runtime
+  val registry: Any get() = appContext.registry
+  fun sendEvent(name: String, body: Bundle? = Bundle.EMPTY) {}
+  fun sendEvent(name: String, body: Map<String, Any?>) {}
+  open fun converters(): Any? = null
+  open fun definition(): ModuleDefinition = ModuleDefinition {}
+}
+class ModuleDefinitionBuilder {
+  fun Name(name: String) {}
+  fun OnDestroy(body: () -> Unit) {}
+  fun OnActivityDestroys(body: () -> Unit) {}
+  fun OnActivityResult(body: (Activity, ActivityResult) -> Unit) {}
+  fun Function(name: String, body: () -> Any?) {}
+  @JvmName("fn1")
+  inline fun <reified P0, R> Function(name: String, body: (P0) -> R) {}
+  fun AsyncFunction(name: String, body: () -> Any?) {}
+  @JvmName("asyncFn1")
+  inline fun <reified P0, R> AsyncFunction(name: String, body: (P0) -> R) {}
+  @JvmName("asyncFn1Promise")
+  inline fun <reified P0> AsyncFunction(name: String, body: (P0, Promise) -> Unit) {}
+  @JvmName("asyncFn2Promise")
+  inline fun <reified P0, reified P1> AsyncFunction(name: String, body: (P0, P1, Promise) -> Unit) {}
+}
+class ModuleDefinition(block: ModuleDefinitionBuilder.() -> Unit) {
+  init { ModuleDefinitionBuilder().block() }
+}`);
+    kotlinc([stdlibJar, androidJar], stubsOut, [expoStubs, expoModuleStubs, gmsStubs, gmsAuthStubs]);
+    kotlinc([stdlibJar, androidJar, stubsOut], moduleOut, moduleSources);
+    console.log('PASS (STUB ONLY): compiled against mirrored expo-modules-core Module stub + android.jar. Not equivalent to full Gradle compilation.');
+  }
+
+  if (process.argv.includes('--gradle')) {
+    const androidDir = path.join(root, 'android');
+    const gradlew = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
+    assert(fs.existsSync(path.join(androidDir, gradlew)), `Missing ${path.join(androidDir, gradlew)}; run expo prebuild first.`);
+    const res = spawnSync(gradlew, [':yeongdu-loudness:compileReleaseKotlin', ':yeongdu-drive-picker:compileReleaseKotlin'], {
+      cwd: androidDir,
+      stdio: 'inherit',
+      shell: process.platform === 'win32',
+    });
+    if (res.error) {
+      throw res.error;
+    }
+    assert.equal(res.status, 0, 'Gradle compileReleaseKotlin failed');
+    console.log('PASS: Gradle :yeongdu-loudness:compileReleaseKotlin and :yeongdu-drive-picker:compileReleaseKotlin succeeded.');
+  }
 } finally {
   fs.rmSync(temp, { recursive: true, force: true });
 }

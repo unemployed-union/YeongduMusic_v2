@@ -30,7 +30,7 @@ private object Meter {
 }
 
 class YeongduLoudnessModule : Module() {
-  private val registry = LoudnessJobRegistry()
+  private val loudnessJobRegistry = LoudnessJobRegistry()
   private val worker = Executors.newSingleThreadExecutor()
 
   override fun definition() = ModuleDefinition {
@@ -43,10 +43,10 @@ class YeongduLoudnessModule : Module() {
       network?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
     }
 
-    Function("cancel") { id: Int -> registry.cancel(id) }
+    Function("cancel") { id: Int -> loudnessJobRegistry.cancel(id) }
 
     OnDestroy {
-      registry.destroy()
+      loudnessJobRegistry.destroy()
       worker.shutdownNow()
     }
 
@@ -58,7 +58,7 @@ class YeongduLoudnessModule : Module() {
         }
       }
       val onDestroy = { finish(null) }
-      if (registry.isCancelled(id) || !registry.register(onDestroy)) {
+      if (loudnessJobRegistry.isCancelled(id) || !loudnessJobRegistry.register(onDestroy)) {
         finish(null)
         return@AsyncFunction
       }
@@ -66,7 +66,7 @@ class YeongduLoudnessModule : Module() {
         worker.execute {
           android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
           try {
-            if (registry.isCancelled(id)) {
+            if (loudnessJobRegistry.isCancelled(id)) {
               finish(null)
               return@execute
             }
@@ -89,11 +89,11 @@ class YeongduLoudnessModule : Module() {
             }
             finish(result.getOrNull())
           } finally {
-            registry.unregister(onDestroy)
+            loudnessJobRegistry.unregister(onDestroy)
           }
         }
       } catch (_: RejectedExecutionException) {
-        registry.unregister(onDestroy)
+        loudnessJobRegistry.unregister(onDestroy)
         finish(null)
       }
     }
@@ -184,7 +184,7 @@ class YeongduLoudnessModule : Module() {
 
     try {
       while (true) {
-        check(!registry.isCancelled(id) && !Thread.currentThread().isInterrupted)
+        check(!loudnessJobRegistry.isCancelled(id) && !Thread.currentThread().isInterrupted)
         check(SystemClock.elapsedRealtime() < deadline)
         if (!inputEnded) {
           val inputIndex = codec.dequeueInputBuffer(2000)
