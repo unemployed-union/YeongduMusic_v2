@@ -54,7 +54,11 @@ import { PlayerProgress } from './player-progress';
 import { PlayerTransportControls } from './player-transport-controls';
 import { playerScreenStyles as styles } from './player-screen-styles';
 
-export function PlayerScreen() {
+export function PlayerScreen({
+  initialPanel,
+}: {
+  initialPanel?: 'artwork' | 'queue' | 'lyrics';
+} = {}) {
   const ios = Platform.OS === 'ios';
   const queue = usePlaybackStore((state) => state.queue);
   const index = usePlaybackStore((state) => state.index);
@@ -76,9 +80,12 @@ export function PlayerScreen() {
   const accessibleText = Platform.OS === 'ios' && fontScale >= 1.3;
   const scrollArtwork = layout.compact || accessibleText;
   const controlsRef = useRef<ViewInstance | null>(null);
-  const [panel, setPanel] = useState<'artwork' | 'queue' | 'lyrics'>('artwork');
+  const [panel, setPanel] = useState<'artwork' | 'queue' | 'lyrics'>(initialPanel ?? 'artwork');
+  const [splitPanelHidden, setSplitPanelHidden] = useState(false);
   const [lyricsSource, setLyricsSource] = useState<LyricsSource>('auto');
   const showQueue = panel === 'queue';
+  const showSplitSecondary = layout.split && !splitPanelHidden;
+  const focusedStage = layout.split && splitPanelHidden;
   const [menu, setMenu] = useState<'playback' | 'details' | null>(null);
   const [previousVisibility, setPreviousVisibility] = useState(visible);
   if (previousVisibility !== visible) {
@@ -159,15 +166,18 @@ export function PlayerScreen() {
     if (action === 'album' || action === 'artist') {
       openDetail(action);
     } else if (action === 'lyrics') {
-      let nextPanel: 'artwork' | 'lyrics';
       if (layout.split) {
-        nextPanel = 'lyrics';
+        if (!showQueue && !splitPanelHidden) {
+          setSplitPanelHidden(true);
+        } else {
+          setSplitPanelHidden(false);
+          setPanel('lyrics');
+        }
       } else if (panel === 'lyrics') {
-        nextPanel = 'artwork';
+        setPanel('artwork');
       } else {
-        nextPanel = 'lyrics';
+        setPanel('lyrics');
       }
-      setPanel(nextPanel);
     } else if (action === 'download' && song) {
       void useOfflineMusicStore.getState().download(song);
     } else if (action === 'edit-metadata' && song) {
@@ -193,7 +203,7 @@ export function PlayerScreen() {
       setSaveList(action === 'add-song' ? 'song' : 'queue');
     }
   };
-  const artSize = layout.artworkSize;
+  const artSize = focusedStage ? layout.stageArtworkSize : layout.artworkSize;
   const changeTrack = useCallback(async (direction: ArtworkSwipeDirection) => {
     playHaptic('playback');
     try {
@@ -341,7 +351,18 @@ export function PlayerScreen() {
         <Text style={styles.emptyText}>재생 중인 음악이 없습니다.</Text>
       </View>
     );
-  } else if (layout.split) {
+  } else if (focusedStage) {
+    playerContent = (
+      <View style={[styles.focusedStage, { gap: layout.gap }]}>
+        <View style={[styles.focusedArtColumn, { maxWidth: artSize + 24 }]}>
+          {artworkPanel}
+        </View>
+        <View style={[styles.focusedControlsColumn, { width: layout.primaryWidth }]}>
+          {playbackControls}
+        </View>
+      </View>
+    );
+  } else if (showSplitSecondary) {
     let activePanel: React.ReactNode;
     if (showQueue) {
       activePanel = queuePanel;
@@ -388,6 +409,21 @@ export function PlayerScreen() {
       </>
     );
   }
+  let menuLeft: number | undefined;
+  if (layout.split) {
+    const contentOriginX = (width - layout.contentWidth + insets.left - insets.right) / 2;
+    const menuOffset = menu === 'details' ? 0 : Math.max(0, layout.primaryWidth - 300);
+    if (focusedStage) {
+      const stageWidth = artSize + 24 + layout.gap + layout.primaryWidth;
+      const stageOffset = Math.max(0, (layout.contentWidth - stageWidth) / 2);
+      menuLeft = Math.max(
+        insets.left + layout.padding,
+        contentOriginX + stageOffset + artSize + 24 + layout.gap + menuOffset,
+      );
+    } else {
+      menuLeft = Math.max(insets.left + layout.padding, contentOriginX + menuOffset);
+    }
+  }
   return (
     <Animated.View style={[styles.player, animatedStyle]}>
       <BlurTargetView ref={menuBlurTarget} collapsable={false} style={styles.player}>
@@ -410,15 +446,34 @@ export function PlayerScreen() {
           <PlayerHeader
             width={layout.split ? layout.contentWidth : layout.primaryWidth}
             split={layout.split}
+            splitPanelHidden={splitPanelHidden}
             showQueue={showQueue}
             onClose={close}
             onShowLyrics={() => {
               playHaptic('menu');
-              setPanel('lyrics');
+              if (layout.split) {
+                if (!showQueue && !splitPanelHidden) {
+                  setSplitPanelHidden(true);
+                } else {
+                  setSplitPanelHidden(false);
+                  setPanel('lyrics');
+                }
+              } else {
+                setPanel('lyrics');
+              }
             }}
             onToggleQueue={() => {
               playHaptic('menu');
-              setPanel(showQueue ? 'artwork' : 'queue');
+              if (layout.split) {
+                if (showQueue && !splitPanelHidden) {
+                  setSplitPanelHidden(true);
+                } else {
+                  setSplitPanelHidden(false);
+                  setPanel('queue');
+                }
+              } else {
+                setPanel(showQueue ? 'artwork' : 'queue');
+              }
             }}
           />
           <View
@@ -443,15 +498,7 @@ export function PlayerScreen() {
             kind={menu ?? 'playback'}
             blurTarget={menuBlurTarget}
             panel={layout.split && !showQueue ? 'lyrics' : panel}
-            left={
-              layout.split
-                ? Math.max(
-                    insets.left + layout.padding,
-                    (width - layout.contentWidth + insets.left - insets.right) / 2 +
-                      (menu === 'details' ? 0 : Math.max(0, layout.primaryWidth - 300)),
-                  )
-                : undefined
-            }
+            left={menuLeft}
             bottom={menuBottom}
             maxHeight={menuMaxHeight}
             onClose={() => setMenu(null)}

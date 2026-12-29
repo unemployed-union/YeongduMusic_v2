@@ -18,6 +18,7 @@ import type { FolderNode } from '@/features/hidden-music/folder-tree';
 import { usePlaylistStore } from '@/stores/playlists';
 import { useColors } from '@/theme/tokens';
 import { foregroundColor } from '@/theme/appearance';
+import { sheetLayout } from '@/theme/layout';
 import type { PlaylistPreset } from '@/types/playlists';
 import type { Song } from '@/types/music';
 import { PlaylistSheet } from './dialogs';
@@ -37,7 +38,8 @@ export function PlaylistSongPicker({
   const colors = useColors();
   const query = useSongs();
   const store = usePlaylistStore();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const pickerHeight = sheetLayout(width ?? 390, height, true).pickerHeight;
   const [term, setTerm] = useState('');
   const effectiveTerm = useDeferredValue(term);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -196,7 +198,7 @@ export function PlaylistSongPicker({
     action = `선택한 ${eligible.length}곡 확인`;
   }
   const body = (
-    <View style={[styles.body, { height: height * 0.68 }]}>
+    <View style={[styles.body, { height: pickerHeight }]}>
       {review ? (
         <Pressable
           accessibilityRole="button"
@@ -307,7 +309,7 @@ export function PlaylistSongPicker({
     return body;
   }
   return (
-    <PlaylistSheet title="곡 선택 추가" onClose={store.busy ? () => {} : onClose}>
+    <PlaylistSheet wide title="곡 선택 추가" onClose={store.busy ? () => {} : onClose}>
       {body}
     </PlaylistSheet>
   );

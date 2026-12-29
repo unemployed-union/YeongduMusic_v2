@@ -6,7 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/text';
 import { useColors } from '@/theme/tokens';
-import { workspaceLayout } from '@/theme/layout';
+import { LAYOUT_MAX_WIDTH, workspaceLayout } from '@/theme/layout';
 import { useHiddenFeatureAccess } from '@/stores/hidden-feature-access';
 import { playHaptic } from '@/services/haptics';
 import { SETTINGS_NAVIGATION, selectedSettingsPath } from './settings-navigation';
@@ -59,13 +59,13 @@ export function SettingsWorkspace({
     routeName === 'settings/quick-hide-preset' ||
     routeName === 'hidden-music' ||
     routeName === 'hidden-playlists';
-  let titleMaxWidth: 1160 | 840 | undefined;
+  let titleMaxWidth: number | undefined;
   if (routeName === 'settings') {
-    titleMaxWidth = 1160;
+    titleMaxWidth = LAYOUT_MAX_WIDTH.overview;
   } else if (fullWidth) {
     titleMaxWidth = undefined;
   } else {
-    titleMaxWidth = 840;
+    titleMaxWidth = LAYOUT_MAX_WIDTH.reading;
   }
 
   return (

@@ -9,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { TextInput } from '@/components/text-input';
 import { Text } from '@/components/text';
@@ -23,6 +24,7 @@ import { useColors } from '@/theme/tokens';
 import { foregroundColor } from '@/theme/appearance';
 import type { Song } from '@/types/music';
 import { useLiquidGlass } from '@/theme/liquid-glass';
+import { sheetLayout } from '@/theme/layout';
 import { GlassBackdrop } from '@/components/glass-backdrop';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -34,6 +36,7 @@ export function PlaylistSheet({
   visible = true,
   onDismiss,
   glassSurface = false,
+  wide = false,
 }: {
   title: string;
   onClose: () => void;
@@ -41,9 +44,12 @@ export function PlaylistSheet({
   visible?: boolean;
   onDismiss?: () => void;
   glassSurface?: boolean;
+  wide?: boolean;
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const sheet = sheetLayout(width, height ?? 800, wide);
   const glass = useLiquidGlass();
   const ios = Platform.OS === 'ios';
   const contentGlass = !ios && glass.enabled;
@@ -69,7 +75,7 @@ export function PlaylistSheet({
       onDismiss={onDismiss}
     >
       <KeyboardAvoidingView
-        style={styles.overlay}
+        style={[styles.overlay, sheet.centered && styles.centeredOverlay]}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="닫기" onPress={onClose} />
@@ -88,6 +94,15 @@ export function PlaylistSheet({
               marginRight: insets.right + 12,
               marginBottom: Math.max(insets.bottom, 12),
               paddingBottom: 16,
+            },
+            sheet.centered && {
+              width: '100%',
+              maxWidth: sheet.maxWidth,
+              borderRadius: 24,
+              paddingBottom: 16,
+              marginLeft: 0,
+              marginRight: 0,
+              marginBottom: 0,
             },
           ]}
         >
@@ -212,11 +227,15 @@ export function PlaylistNameDialog({
   }
   if (picking && renderSongPicker) {
     return (
-      <PlaylistSheet title="곡 선택 후 만들기" onClose={() => {
-        if (!savingSongs) {
-          setPicking(false);
-        }
-      }}>
+      <PlaylistSheet
+        wide
+        title="곡 선택 후 만들기"
+        onClose={() => {
+          if (!savingSongs) {
+            setPicking(false);
+          }
+        }}
+      >
         {renderSongPicker(name.trim())}
       </PlaylistSheet>
     );
@@ -444,6 +463,7 @@ export function AddToPlaylistDialog({
 }
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#00000066' },
+  centeredOverlay: { justifyContent: 'center', alignItems: 'center', padding: 24 },
   sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 12 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 22 },
   sourceHeader: { flexShrink: 0, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth },

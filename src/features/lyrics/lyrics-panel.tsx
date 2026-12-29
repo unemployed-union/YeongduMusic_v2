@@ -118,7 +118,11 @@ const LyricRow = memo(function LyricRow({
         {!!translation && (
           <Text
             textLocale={translationLocale}
-            style={[styles.translation, highlightColor ? { color: highlightColor } : undefined]}
+            style={[
+              styles.translation,
+              largeText && styles.largeTranslation,
+              highlightColor ? { color: highlightColor } : undefined,
+            ]}
           >
             {translation}
           </Text>
@@ -441,7 +445,14 @@ export function LyricsPanel({
 }
 
 const styles = StyleSheet.create({
-  panel: { flex: 1, paddingTop: 16, paddingBottom: 16 },
+  panel: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 620,
+    alignSelf: 'center',
+    paddingTop: 16,
+    paddingBottom: 16,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -461,8 +472,9 @@ const styles = StyleSheet.create({
   listContent: { paddingTop: 18, paddingBottom: 120 },
   row: { paddingVertical: 13 },
   lyric: { color: 'white', fontSize: 30, fontWeight: '800', lineHeight: 40, letterSpacing: -0.5 },
-  largeLyric: { fontSize: 42, lineHeight: 56 },
+  largeLyric: { fontSize: 34, lineHeight: 46 },
   translation: { color: '#FFE4EB', fontSize: 18, fontWeight: '500', lineHeight: 27, marginTop: 7 },
+  largeTranslation: { fontSize: 19, lineHeight: 28 },
   message: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 15 },
   messageText: { color: '#FFFFFFD9', fontSize: 16, lineHeight: 24, textAlign: 'center' },
   hint: { color: '#FFFFFF88', fontSize: 12, lineHeight: 19, textAlign: 'center' },

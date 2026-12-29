@@ -6,6 +6,7 @@ import {
   Platform,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   View,
   useWindowDimensions,
@@ -36,7 +37,7 @@ import { useAlbumHeader } from '@/features/library/use-album-header';
 import Animated from 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
 import { playHaptic } from '@/services/haptics';
-import { libraryGrid, workspaceLayout } from '@/theme/layout';
+import { detailSplitLayout, libraryGrid, workspaceLayout } from '@/theme/layout';
 
 const EMPTY_SONGS: Song[] = [];
 
@@ -54,8 +55,15 @@ export default function AlbumScreen() {
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
-  const width = workspaceLayout(window.width, window.height, window.fontScale).contentWidth;
-  const columns = libraryGrid(width, false).columns;
+  const safeLeft = insets.left ?? 0;
+  const safeRight = insets.right ?? 0;
+  const safeBottom = insets.bottom ?? 0;
+  const safeHeight = window.height ?? 800;
+  const safeFontScale = window.fontScale ?? 1;
+  const usableWidth = window.width - safeLeft - safeRight;
+  const width = workspaceLayout(usableWidth, safeHeight, safeFontScale).contentWidth;
+  const detail = detailSplitLayout(width, safeHeight, safeFontScale);
+  const columns = detail.split ? 1 : libraryGrid(width, false).columns;
   const wide = width >= 700;
   const detailReady = useLibraryDetailPreferences((state) => state.ready);
   const detailLoadError = useLibraryDetailPreferences((state) => state.loadError);
@@ -149,7 +157,13 @@ export default function AlbumScreen() {
         )}
         <View style={styles.trackRow}>
           {item.tracks.map((track) => (
-            <View key={track.song.id} style={[styles.song, { width: width / columns }]}>
+            <View
+              key={track.song.id}
+              style={[
+                styles.song,
+                detail.split ? styles.splitSong : { width: width / columns },
+              ]}
+            >
               <SongRow
                 song={track.song}
                 index={track.trackNumber - 1}
@@ -161,200 +175,352 @@ export default function AlbumScreen() {
         </View>
       </View>
     ),
-    [colors.background, colors.muted, play, width, columns],
+    [colors.background, colors.muted, play, width, columns, detail.split],
   );
-  return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <Stack.Screen
-        options={{
-          headerTintColor: lightHeader ? '#FFFFFF' : colors.tint,
-          headerTitleStyle: { color: lightHeader ? '#FFFFFF' : colors.text },
-        }}
-      />
-      {focused && (
-        <StatusBar style={lightHeader || scheme === 'dark' ? 'light' : 'dark'} animated />
+  const playActionFeedback = (
+    <>
+      {query.data?.stale && (
+        <Text
+          style={[
+            styles.count,
+            { color: detail.split && decorated ? '#E5E5EB' : colors.muted },
+          ]}
+        >
+          오프라인 보관함 · 마지막으로 저장된 목록
+        </Text>
       )}
-      {Platform.OS === 'ios' && backdrop ? (
+      {query.isRefetchError && (
+        <Pressable onPress={() => void query.refetch()}>
+          <Text
+            style={[
+              styles.count,
+              { color: detail.split && decorated ? '#FFFFFF' : colors.tint },
+            ]}
+          >
+            {query.error.message} · 다시 시도
+          </Text>
+        </Pressable>
+      )}
+      {playError && (
+        <Text
+          style={[
+            styles.count,
+            { color: detail.split && decorated ? '#FFE2E7' : colors.tint },
+          ]}
+        >
+          {playError}
+        </Text>
+      )}
+    </>
+  );
+  const playButton = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={album.title + ' 전체 재생'}
+      disabled={starting || !songs.length}
+      onPress={() => void play()}
+      style={[
+        styles.play,
+        {
+          width: '100%',
+          maxWidth: detail.split ? undefined : 600,
+          alignSelf: 'center',
+          backgroundColor: colors.tint,
+          opacity: starting || !songs.length ? 0.65 : 1,
+        },
+      ]}
+    >
+      {starting ? (
+        <ActivityIndicator color={playColor} />
+      ) : (
+        <Ionicons name="play" size={21} color={playColor} />
+      )}
+      <Text style={[styles.playText, { color: playColor }]}>전체 재생</Text>
+    </Pressable>
+  );
+  const splitHeroBackground = appearanceReady && decorated && songs.length > 0 && (
+    <LinearGradient
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      colors={albumColors}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={StyleSheet.absoluteFill}
+    />
+  );
+  const emptyAlbumMessage = (
+    <Text
+      style={[
+        styles.empty,
+        {
+          paddingTop: detail.split ? 36 : headerHeight + 30,
+          color: colors.muted,
+          backgroundColor: colors.background,
+        },
+      ]}
+    >
+      이 앨범의 곡이 없습니다. 아래로 당겨 다시 확인하세요.
+    </Text>
+  );
+  const showOverlayBackdrop = !detail.split && backdrop;
+  let renderedBackdrop: React.ReactNode = null;
+  if (showOverlayBackdrop) {
+    if (Platform.OS === 'ios') {
+      renderedBackdrop = (
         <Animated.View
           pointerEvents="none"
           style={[styles.backdrop, styles.stretchOrigin, { height: heroHeight }, backdropStyle]}
         >
           {backdrop}
         </Animated.View>
-      ) : backdrop}
+      );
+    } else {
+      renderedBackdrop = backdrop;
+    }
+  }
+  let albumContent: React.ReactNode;
+  if (detail.split && songs.length) {
+    albumContent = (
+      <View style={[styles.splitContainer, { maxWidth: detail.maxWidth, gap: detail.gap }]}>
+        <View
+          style={[
+            styles.splitHeroCard,
+            {
+              width: detail.paneWidth,
+              marginBottom: Math.max(24, safeBottom + 96),
+              backgroundColor: decorated ? 'transparent' : colors.surface,
+              borderColor: colors.separator,
+              borderWidth: decorated ? 0 : StyleSheet.hairlineWidth,
+            },
+          ]}
+        >
+          {splitHeroBackground}
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+            contentContainerStyle={styles.splitHeroContent}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="앨범 이미지 선택"
+              accessibilityHint="길게 누르면 이미지 파일을 선택하거나 웹에서 앨범아트를 검색할 수 있습니다"
+              delayLongPress={400}
+              onLongPress={() => {
+                playHaptic('longPress');
+                setEditingArtwork(true);
+              }}
+              style={[
+                styles.artShadow,
+                { width: detail.artworkSize, height: detail.artworkSize },
+              ]}
+            >
+              <Artwork item={artworkAlbum} size={detail.artworkSize} radius={14} />
+            </Pressable>
+            <View style={styles.splitMeta}>
+              <Text
+                musicTitle
+                textLocale={japaneseMetadataLocale(artist)}
+                style={[styles.splitTitle, { color: decorated ? '#FFFFFF' : colors.text }]}
+              >
+                {album.title}
+              </Text>
+              <Text
+                musicMetadata
+                style={[styles.splitArtist, { color: decorated ? '#FFFFFF' : colors.tint }]}
+              >
+                {artist}
+              </Text>
+              <Text style={[styles.count, { color: decorated ? '#E5E5EB' : colors.muted }]}>
+                {discLayout.showDiscs ? `${discLayout.discCount}개 디스크 · ` : ''}
+                {query.data?.total ?? 0}곡
+              </Text>
+            </View>
+            <View style={styles.splitActions}>
+              {playButton}
+              {playActionFeedback}
+            </View>
+          </ScrollView>
+        </View>
+        <View style={styles.splitTracks}>
+          <TabScrollEdgeFade>
+            <FlatList
+              key={`${album.id}-split`}
+              data={discLayout.rows}
+              keyExtractor={(row) => row.key}
+              contentContainerStyle={[
+                styles.splitList,
+                { paddingBottom: 180 + safeBottom },
+              ]}
+              alwaysBounceVertical
+              refreshControl={
+                <RefreshControl
+                  refreshing={query.isRefetching}
+                  onRefresh={() => void query.refetch()}
+                  colors={[colors.tint]}
+                  tintColor={colors.tint}
+                  progressBackgroundColor={colors.surface}
+                />
+              }
+              initialNumToRender={10}
+              maxToRenderPerBatch={10}
+              windowSize={7}
+              renderItem={renderSong}
+            />
+          </TabScrollEdgeFade>
+        </View>
+      </View>
+    );
+  } else if (detail.split) {
+    albumContent = emptyAlbumMessage;
+  } else {
+    albumContent = (
+      <TabScrollEdgeFade topEnabled={false}>
+        <FlatList
+          key={`${album.id}-${columns}`}
+          ref={listRef}
+          data={discLayout.rows}
+          keyExtractor={(row) => row.key}
+          contentContainerStyle={styles.list}
+          alwaysBounceVertical
+          contentInsetAdjustmentBehavior="never"
+          automaticallyAdjustContentInsets={false}
+          scrollIndicatorInsets={{ top: headerHeight }}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          refreshControl={
+            <RefreshControl
+              refreshing={query.isRefetching}
+              onRefresh={() => void query.refetch()}
+              progressViewOffset={headerHeight}
+              colors={[colors.tint]}
+              tintColor={colors.tint}
+              progressBackgroundColor={colors.surface}
+            />
+          }
+          ListHeaderComponent={
+            songs.length ? (
+              <View>
+                <View
+                  onLayout={(event) => setHeroHeight(event.nativeEvent.layout.height)}
+                  style={[
+                    styles.hero,
+                    { paddingTop: headerHeight + 27 },
+                    wide && { flexDirection: 'row', justifyContent: 'center', gap: 36 },
+                    !decorated && { backgroundColor: colors.background },
+                  ]}
+                >
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="앨범 이미지 선택"
+                    accessibilityHint="길게 누르면 이미지 파일을 선택하거나 웹에서 앨범아트를 검색할 수 있습니다"
+                    delayLongPress={400}
+                    onLongPress={() => {
+                      playHaptic('longPress');
+                      setEditingArtwork(true);
+                    }}
+                    style={[styles.artShadow, { width: artworkSize, height: artworkSize }]}
+                  >
+                    <Artwork item={artworkAlbum} size={artworkSize} radius={14} />
+                  </Pressable>
+                  <View
+                    style={
+                      wide
+                        ? { maxWidth: 440, flexShrink: 1, alignItems: 'flex-start' }
+                        : { alignItems: 'center' }
+                    }
+                  >
+                    <Text
+                      musicTitle
+                      textLocale={japaneseMetadataLocale(artist)}
+                      style={[
+                        styles.title,
+                        wide && { textAlign: 'left', marginTop: 0 },
+                        { color: decorated ? '#FFFFFF' : colors.text },
+                      ]}
+                    >
+                      {album.title}
+                    </Text>
+                    <Text
+                      musicMetadata
+                      style={[
+                        styles.artist,
+                        wide && { textAlign: 'left' },
+                        { color: decorated ? '#FFFFFF' : colors.tint },
+                      ]}
+                    >
+                      {artist}
+                    </Text>
+                    <Text
+                      style={[styles.count, { color: decorated ? '#E5E5EB' : colors.muted }]}
+                    >
+                      {discLayout.showDiscs ? `${discLayout.discCount}개 디스크 · ` : ''}
+                      {query.data?.total ?? 0}곡
+                    </Text>
+                  </View>
+                </View>
+                <View style={[styles.actions, { backgroundColor: colors.background }]}>
+                  {playButton}
+                  {playActionFeedback}
+                </View>
+              </View>
+            ) : undefined
+          }
+          ListEmptyComponent={emptyAlbumMessage}
+          ListFooterComponent={
+            <View
+              style={{
+                flex: 1,
+                minHeight: 180 + safeBottom,
+                backgroundColor: colors.background,
+              }}
+            />
+          }
+          ListFooterComponentStyle={styles.footer}
+          initialNumToRender={6}
+          maxToRenderPerBatch={6}
+          windowSize={7}
+          renderItem={renderSong}
+        />
+      </TabScrollEdgeFade>
+    );
+  }
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <Stack.Screen
+        options={{
+          headerTintColor: !detail.split && lightHeader ? '#FFFFFF' : colors.tint,
+          headerTitleStyle: { color: !detail.split && lightHeader ? '#FFFFFF' : colors.text },
+        }}
+      />
+      {focused && (
+        <StatusBar
+          style={(!detail.split && lightHeader) || scheme === 'dark' ? 'light' : 'dark'}
+          animated
+        />
+      )}
+      {renderedBackdrop}
       <AsyncState
         loading={query.isPending || !appearanceReady}
         error={query.isError && !query.data ? query.error.message : null}
         retry={() => void query.refetch()}
       >
-        <TabScrollEdgeFade topEnabled={false}>
-          <FlatList
-            key={`${album.id}-${columns}`}
-            ref={listRef}
-            data={discLayout.rows}
-            keyExtractor={(row) => row.key}
-            contentContainerStyle={styles.list}
-            alwaysBounceVertical
-            contentInsetAdjustmentBehavior="never"
-            automaticallyAdjustContentInsets={false}
-            scrollIndicatorInsets={{ top: headerHeight }}
-            onScroll={onScroll}
-            scrollEventThrottle={16}
-            refreshControl={
-              <RefreshControl
-                refreshing={query.isRefetching}
-                onRefresh={() => void query.refetch()}
-                progressViewOffset={headerHeight}
-                colors={[colors.tint]}
-                tintColor={colors.tint}
-                progressBackgroundColor={colors.surface}
-              />
-            }
-            ListHeaderComponent={
-              songs.length ? (
-                <View>
-                  <View
-                    onLayout={(event) => setHeroHeight(event.nativeEvent.layout.height)}
-                    style={[
-                      styles.hero,
-                      { paddingTop: headerHeight + 27 },
-                      wide && { flexDirection: 'row', justifyContent: 'center', gap: 36 },
-                      !decorated && { backgroundColor: colors.background },
-                    ]}
-                  >
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="앨범 이미지 선택"
-                      accessibilityHint="길게 누르면 이미지 파일을 선택하거나 웹에서 앨범아트를 검색할 수 있습니다"
-                      delayLongPress={400}
-                      onLongPress={() => {
-                        playHaptic('longPress');
-                        setEditingArtwork(true);
-                      }}
-                      style={[styles.artShadow, { width: artworkSize, height: artworkSize }]}
-                    >
-                      <Artwork item={artworkAlbum} size={artworkSize} radius={14} />
-                    </Pressable>
-                    <View
-                      style={
-                        wide
-                          ? { maxWidth: 440, flexShrink: 1, alignItems: 'flex-start' }
-                          : { alignItems: 'center' }
-                      }
-                    >
-                      <Text
-                        musicTitle
-                        textLocale={japaneseMetadataLocale(artist)}
-                        style={[
-                          styles.title,
-                          wide && { textAlign: 'left', marginTop: 0 },
-                          { color: decorated ? '#FFFFFF' : colors.text },
-                        ]}
-                      >
-                        {album.title}
-                      </Text>
-                      <Text
-                        musicMetadata
-                        style={[
-                          styles.artist,
-                          wide && { textAlign: 'left' },
-                          { color: decorated ? '#FFFFFF' : colors.tint },
-                        ]}
-                      >
-                        {artist}
-                      </Text>
-                      <Text style={[styles.count, { color: decorated ? '#E5E5EB' : colors.muted }]}>
-                        {discLayout.showDiscs ? `${discLayout.discCount}개 디스크 · ` : ''}
-                        {query.data?.total ?? 0}곡
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={[styles.actions, { backgroundColor: colors.background }]}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={album.title + ' 전체 재생'}
-                      disabled={starting || !songs.length}
-                      onPress={() => void play()}
-                      style={[
-                        styles.play,
-                        {
-                          width: '100%',
-                          maxWidth: 600,
-                          alignSelf: 'center',
-                          backgroundColor: colors.tint,
-                          opacity: starting || !songs.length ? 0.65 : 1,
-                        },
-                      ]}
-                    >
-                      {starting ? (
-                        <ActivityIndicator color={playColor} />
-                      ) : (
-                        <Ionicons name="play" size={21} color={playColor} />
-                      )}
-                      <Text style={[styles.playText, { color: playColor }]}>전체 재생</Text>
-                    </Pressable>
-                    {query.data?.stale && (
-                      <Text style={[styles.count, { color: colors.muted }]}>
-                        오프라인 보관함 · 마지막으로 저장된 목록
-                      </Text>
-                    )}
-                    {query.isRefetchError && (
-                      <Pressable onPress={() => void query.refetch()}>
-                        <Text style={[styles.count, { color: colors.tint }]}>
-                          {query.error.message} · 다시 시도
-                        </Text>
-                      </Pressable>
-                    )}
-                    {playError && (
-                      <Text style={[styles.count, { color: colors.tint }]}>{playError}</Text>
-                    )}
-                  </View>
-                </View>
-              ) : undefined
-            }
-            ListEmptyComponent={
-              <Text
-                style={[
-                  styles.empty,
-                  {
-                    paddingTop: headerHeight + 30,
-                    color: colors.muted,
-                    backgroundColor: colors.background,
-                  },
-                ]}
-              >
-                이 앨범의 곡이 없습니다. 아래로 당겨 다시 확인하세요.
-              </Text>
-            }
-            ListFooterComponent={
-              <View
-                style={{
-                  flex: 1,
-                  minHeight: 180 + insets.bottom,
-                  backgroundColor: colors.background,
-                }}
-              />
-            }
-            ListFooterComponentStyle={styles.footer}
-            initialNumToRender={6}
-            maxToRenderPerBatch={6}
-            windowSize={7}
-            renderItem={renderSong}
-          />
-        </TabScrollEdgeFade>
+        {albumContent}
       </AsyncState>
-      <Animated.View
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={[styles.headerGradient, { height: headerHeight + 28 }, gradientStyle]}
-      >
-        <LinearGradient
-          colors={[colors.background, colors.background, colors.background + '00']}
-          locations={[0, headerHeight / (headerHeight + 28), 1]}
-          style={StyleSheet.absoluteFill}
-        />
-      </Animated.View>
+      {!detail.split && (
+        <Animated.View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.headerGradient, { height: headerHeight + 28 }, gradientStyle]}
+        >
+          <LinearGradient
+            colors={[colors.background, colors.background, colors.background + '00']}
+            locations={[0, headerHeight / (headerHeight + 28), 1]}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+      )}
       {editingArtwork && songs.length > 0 && (
         <AlbumArtworkEditor
           key={album.id}
@@ -385,6 +551,32 @@ const styles = StyleSheet.create({
   hero: { alignItems: 'center', paddingBottom: 23, paddingHorizontal: 22 },
   actions: { alignItems: 'center', paddingHorizontal: 22, paddingTop: 15, paddingBottom: 19 },
   song: { paddingHorizontal: 22 },
+  splitSong: { flex: 1, paddingHorizontal: 8 },
+  splitContainer: {
+    flex: 1,
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    paddingHorizontal: 22,
+    paddingTop: 12,
+  },
+  splitHeroCard: {
+    borderRadius: 24,
+    overflow: 'hidden',
+    alignSelf: 'flex-start',
+    maxHeight: '92%',
+  },
+  splitHeroContent: {
+    padding: 24,
+    alignItems: 'center',
+    gap: 16,
+  },
+  splitMeta: { width: '100%', alignItems: 'center' },
+  splitTitle: { fontSize: 22, fontWeight: '800', textAlign: 'center', lineHeight: 28 },
+  splitArtist: { fontSize: 15, fontWeight: '600', marginTop: 4, textAlign: 'center' },
+  splitActions: { width: '100%', alignItems: 'center', gap: 6, marginTop: 4 },
+  splitTracks: { flex: 1, minWidth: 0 },
+  splitList: { flexGrow: 1, paddingHorizontal: 6 },
   trackRow: { flexDirection: 'row' },
   discHeading: { paddingHorizontal: 22, paddingTop: 20, paddingBottom: 8, fontSize: 14, fontWeight: '700' },
   footer: { flexGrow: 1 },

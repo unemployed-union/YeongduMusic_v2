@@ -7,6 +7,21 @@ export const playerScreenStyles = StyleSheet.create({
   body: { flex: 1, minHeight: 0, alignSelf: 'center' },
   primaryContent: { flexGrow: 1 },
   secondary: { flex: 1, minWidth: 0 },
+  focusedStage: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  focusedArtColumn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  focusedControlsColumn: {
+    flexShrink: 0,
+    justifyContent: 'center',
+  },
   compactBottom: { paddingBottom: 8 },
   artContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   screen: { flex: 1, paddingHorizontal: SIDE_PADDING, justifyContent: 'space-between' },
@@ -32,7 +47,7 @@ export const playerScreenStyles = StyleSheet.create({
   menuButton: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
   iosMenuButton: { width: 44, alignItems: 'center', backgroundColor: 'transparent' },
   error: { color: '#FFE2E7', fontSize: 12, marginBottom: 5 },
-  queue: { flex: 1, paddingTop: 25 },
+  queue: { flex: 1, width: '100%', maxWidth: 620, alignSelf: 'center', paddingTop: 25 },
   queueHeading: { color: 'white', fontSize: 21, fontWeight: '800', marginBottom: 11 },
   queueContent: { paddingTop: 28, paddingBottom: 28 },
   queueRow: {

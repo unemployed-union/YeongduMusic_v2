@@ -3,8 +3,9 @@ import { useSongMetadataStore } from '@/stores/song-metadata';
 import { useSongArtworkStore } from '@/stores/song-artwork';
 import { useHiddenMusicStore } from '@/stores/hidden-music';
 import { applyLibraryEdits } from '@/features/library/song-library';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { musicProviders } from '@/services/music-providers/registry';
 import { useProviderStates } from '@/features/library/use-source-libraries';
@@ -14,6 +15,7 @@ import { ListLoading } from '@/components/list-loading';
 import { playAndOpenPlayer } from '@/features/playback/play-and-open-player';
 import { useColors } from '@/theme/tokens';
 import { foregroundColor } from '@/theme/appearance';
+import { LAYOUT_MAX_WIDTH, detailSplitLayout, workspaceLayout } from '@/theme/layout';
 import type { ServerPlaylist } from '@/types/music';
 import { useLibraryActivity } from '@/features/library/use-library-activity';
 import { LIBRARY_GC_MS } from '@/services/music-providers/library-policy';
@@ -23,6 +25,8 @@ export function ServerPlaylists() {
   const active = useLibraryActivity();
   const queryClient = useQueryClient();
   const colors = useColors();
+  const { width } = useWindowDimensions();
+  const wide = width >= 760;
   const states = useProviderStates();
   const providers = musicProviders.filter((provider) => !!provider.playlists);
   const resourceKeys = JSON.stringify(providers.filter((provider) => provider.getState().ready && provider.getState().connected)
@@ -71,29 +75,35 @@ export function ServerPlaylists() {
                 <Text style={{ color: colors.tint }}>{query.error.message} · 다시 시도</Text>
               </Pressable>
             )}
-            {query.data?.map((playlist) => (
-              <Pressable
-                key={playlist.id}
-                accessibilityRole="button"
-                onPress={() =>
-                  router.push({
-                    pathname: '/server-playlist',
-                    params: {
-                      provider: provider.id,
-                      scope: playlist.ref.accountScope,
-                      id: playlist.ref.remoteId,
-                      name: playlist.name,
-                    },
-                  })
-                }
-                style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 18 }}
-              >
-                <Text musicMetadata style={{ color: colors.text, fontWeight: '600' }}>
-                  {playlist.name}
-                </Text>
-                <Text style={{ color: colors.muted, marginTop: 4 }}>서버 목록 · 읽기 전용</Text>
-              </Pressable>
-            ))}
+            <View style={wide ? styles.serverGrid : styles.serverList}>
+              {query.data?.map((playlist) => (
+                <Pressable
+                  key={playlist.id}
+                  accessibilityRole="button"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/server-playlist',
+                      params: {
+                        provider: provider.id,
+                        scope: playlist.ref.accountScope,
+                        id: playlist.ref.remoteId,
+                        name: playlist.name,
+                      },
+                    })
+                  }
+                  style={[
+                    styles.serverCard,
+                    wide && styles.serverCardWide,
+                    { backgroundColor: colors.surface },
+                  ]}
+                >
+                  <Text musicMetadata style={{ color: colors.text, fontWeight: '600' }}>
+                    {playlist.name}
+                  </Text>
+                  <Text style={{ color: colors.muted, marginTop: 4 }}>서버 목록 · 읽기 전용</Text>
+                </Pressable>
+              ))}
+            </View>
             {query.isSuccess && !query.data.length && (
               <Text style={{ color: colors.muted }}>
                 서버에 표시할 음악 플레이리스트가 없습니다.
@@ -116,6 +126,16 @@ export function ServerPlaylistScreen() {
     name?: string;
   }>();
   const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const safeLeft = insets.left ?? 0;
+  const safeRight = insets.right ?? 0;
+  const safeBottom = insets.bottom ?? 0;
+  const safeHeight = window.height ?? 800;
+  const safeFontScale = window.fontScale ?? 1;
+  const usableWidth = window.width - safeLeft - safeRight;
+  const contentWidth = workspaceLayout(usableWidth, safeHeight, safeFontScale).contentWidth;
+  const detail = detailSplitLayout(contentWidth, safeHeight, safeFontScale);
   useProviderStates();
   const provider = musicProviders.find((item) => item.id === params.provider);
   const state = provider?.getState();
@@ -199,39 +219,105 @@ export function ServerPlaylistScreen() {
       />
     );
   }
+  const summary = (
+    <View style={[styles.summary, detail.split && styles.splitSummary]}>
+      <Text
+        accessibilityRole="header"
+        musicMetadata
+        style={{
+          color: colors.text,
+          fontSize: 24,
+          fontWeight: '700',
+          ...(detail.split && { textAlign: 'center' }),
+        }}
+      >
+        {playlist.name}
+      </Text>
+      <Text style={{ color: colors.muted, ...(detail.split && { textAlign: 'center' }) }}>
+        서버 목록 · 읽기 전용
+      </Text>
+      {query.isError && query.data && (
+        <Pressable disabled={query.isFetching} onPress={() => void query.refetch()}>
+          <Text style={{ color: colors.tint }}>{query.error.message} · 다시 시도</Text>
+        </Pressable>
+      )}
+      <Pressable
+        accessibilityRole="button"
+        disabled={!songs.length}
+        onPress={() => void playAndOpenPlayer(songs, 0)}
+        style={[
+          styles.playButton,
+          {
+            backgroundColor: colors.tint,
+            opacity: songs.length ? 1 : 0.4,
+            maxWidth: detail.split ? undefined : 420,
+          },
+        ]}
+      >
+        <Text style={{ color: foregroundColor(colors.tint), textAlign: 'center', fontWeight: '700' }}>
+          전체 재생
+        </Text>
+      </Pressable>
+    </View>
+  );
+  if (detail.split) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <View style={[styles.splitContainer, { maxWidth: detail.maxWidth, gap: detail.gap }]}>
+          <View
+            style={[
+              styles.splitSummaryCard,
+              {
+                width: detail.paneWidth,
+                marginBottom: Math.max(24, safeBottom + 96),
+                backgroundColor: colors.surface,
+                borderColor: colors.separator,
+              },
+            ]}
+          >
+            <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
+              {summary}
+            </ScrollView>
+          </View>
+          <View style={styles.splitTracks}>{content}</View>
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={{ padding: 20, gap: 12 }}>
-        <Text
-          accessibilityRole="header"
-          musicMetadata
-          style={{ color: colors.text, fontSize: 24, fontWeight: '700' }}
-        >
-          {playlist.name}
-        </Text>
-        <Text style={{ color: colors.muted }}>서버 목록 · 읽기 전용</Text>
-        {query.isError && query.data && (
-          <Pressable disabled={query.isFetching} onPress={() => void query.refetch()}>
-            <Text style={{ color: colors.tint }}>{query.error.message} · 다시 시도</Text>
-          </Pressable>
-        )}
-        <Pressable
-          accessibilityRole="button"
-          disabled={!songs.length}
-          onPress={() => void playAndOpenPlayer(songs, 0)}
-          style={{
-            padding: 14,
-            backgroundColor: colors.tint,
-            borderRadius: 12,
-            opacity: songs.length ? 1 : 0.4,
-          }}
-        >
-          <Text style={{ color: foregroundColor(colors.tint), textAlign: 'center', fontWeight: '700' }}>
-            전체 재생
-          </Text>
-        </Pressable>
+      <View style={contentWidth >= 600 ? styles.readingFrame : styles.fill}>
+        {summary}
+        {content}
       </View>
-      {content}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  readingFrame: { flex: 1, width: '100%', maxWidth: LAYOUT_MAX_WIDTH.reading, alignSelf: 'center' },
+  serverList: { gap: 8 },
+  serverGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  serverCard: { borderRadius: 14, padding: 18 },
+  serverCardWide: { minWidth: 280, flexGrow: 1, flexBasis: '46%' },
+  summary: { padding: 20, gap: 12 },
+  splitSummary: { padding: 24, alignItems: 'center' },
+  playButton: { width: '100%', padding: 14, borderRadius: 12 },
+  splitContainer: {
+    flex: 1,
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    paddingHorizontal: 22,
+    paddingTop: 12,
+  },
+  splitSummaryCard: {
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+    alignSelf: 'flex-start',
+    maxHeight: '92%',
+  },
+  splitTracks: { flex: 1, minWidth: 0, paddingHorizontal: 8 },
+});

@@ -1,8 +1,18 @@
 import { TabScrollEdgeFade } from '@/components/tab-scroll-edge-fade';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { Text } from '@/components/text';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Artwork } from '@/components/artwork';
 import { AsyncState } from '@/components/async-state';
@@ -15,11 +25,22 @@ import { usePlaylistStore } from '@/stores/playlists';
 import { useHiddenMusicStore } from '@/stores/hidden-music';
 import { useColors } from '@/theme/tokens';
 import { foregroundColor } from '@/theme/appearance';
+import { LAYOUT_MAX_WIDTH, detailSplitLayout, workspaceLayout } from '@/theme/layout';
 
 export default function PlaylistScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
   const primaryTextColor = foregroundColor(colors.tint);
+  const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const safeLeft = insets.left ?? 0;
+  const safeRight = insets.right ?? 0;
+  const safeBottom = insets.bottom ?? 0;
+  const safeHeight = window.height ?? 800;
+  const safeFontScale = window.fontScale ?? 1;
+  const usableWidth = window.width - safeLeft - safeRight;
+  const contentWidth = workspaceLayout(usableWidth, safeHeight, safeFontScale).contentWidth;
+  const detail = detailSplitLayout(contentWidth, safeHeight, safeFontScale);
   const store = usePlaylistStore();
   const query = useSongs();
   const privacy = useHiddenMusicStore();
@@ -66,6 +87,222 @@ export default function PlaylistScreen() {
       </View>
     );
   }
+  const summaryContent = (
+    <View>
+      <View
+        style={[
+          styles.cover,
+          detail.split && styles.splitCover,
+          { backgroundColor: detail.split ? colors.background : colors.surface },
+        ]}
+      >
+        <Ionicons name="musical-notes" size={48} color={colors.tint} />
+      </View>
+      <Text
+        musicMetadata
+        style={[styles.title, detail.split && styles.splitTitle, { color: colors.text }]}
+      >
+        {preset.name}
+      </Text>
+      <Text
+        style={[
+          styles.note,
+          detail.split && styles.splitCenteredText,
+          { color: colors.muted },
+        ]}
+      >
+        재생 가능한 {songs.length}곡
+      </Text>
+      {songs.length < preset.songIds.length && (
+        <Text
+          style={[
+            styles.note,
+            detail.split && styles.splitCenteredText,
+            { color: colors.muted },
+          ]}
+        >
+          숨긴 곡이나 보관함에 없는 곡은 표시하지 않습니다.
+        </Text>
+      )}
+      {query.data?.stale && (
+        <Text
+          style={[
+            styles.note,
+            detail.split && styles.splitCenteredText,
+            { color: colors.muted },
+          ]}
+        >
+          오프라인 저장 목록입니다.
+        </Text>
+      )}
+      {query.isRefetchError && (
+        <Pressable onPress={() => void query.refetch()}>
+          <Text
+            style={[
+              styles.note,
+              detail.split && styles.splitCenteredText,
+              { color: colors.tint },
+            ]}
+          >
+            {query.error.message} · 다시 시도
+          </Text>
+        </Pressable>
+      )}
+      <View style={[styles.actions, detail.split && styles.splitActions]}>
+        <Pressable
+          accessibilityRole="button"
+          disabled={!songs.length}
+          onPress={() => void run(() => playAndOpenPlayer(songs))}
+          style={[
+            styles.primary,
+            detail.split && styles.splitPrimary,
+            { backgroundColor: colors.tint, opacity: songs.length ? 1 : 0.5 },
+          ]}
+        >
+          <Ionicons name="play" size={20} color={primaryTextColor} />
+          <Text style={[styles.primaryText, { color: primaryTextColor }]}>전체 재생</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          disabled={store.busy}
+          onPress={() => setAdding(true)}
+          style={[
+            styles.primary,
+            detail.split && styles.splitPrimary,
+            {
+              backgroundColor: detail.split ? colors.background : colors.surface,
+              borderWidth: 1,
+              borderColor: colors.separator,
+            },
+          ]}
+        >
+          <Ionicons name="add" size={22} color={colors.tint} />
+          <Text style={{ color: colors.tint, fontWeight: '700' }}>곡 추가</Text>
+        </Pressable>
+      </View>
+      <View style={[styles.actions, detail.split && styles.splitSecondaryActions]}>
+        <Pressable
+          disabled={store.busy}
+          style={styles.action}
+          onPress={() => setRename(true)}
+        >
+          <Text style={{ color: colors.tint }}>이름 변경</Text>
+        </Pressable>
+        <Pressable
+          disabled={store.busy}
+          style={styles.action}
+          onPress={() => setEditing(!editing)}
+        >
+          <Text style={{ color: colors.tint }}>{editing ? '편집 완료' : '곡 편집'}</Text>
+        </Pressable>
+        <Pressable
+          disabled={store.busy}
+          style={styles.action}
+          onPress={() =>
+            Alert.alert('플레이리스트 삭제', `${preset.name} 목록을 삭제할까요?`, [
+              { text: '취소', style: 'cancel' },
+              {
+                text: '삭제',
+                style: 'destructive',
+                onPress: () =>
+                  void run(async () => {
+                    await store.removePreset(preset.id);
+                    router.replace('/playlists');
+                  }),
+              },
+            ])
+          }
+        >
+          <Text style={{ color: colors.muted }}>삭제</Text>
+        </Pressable>
+      </View>
+      {error && (
+        <Text
+          accessibilityRole="alert"
+          style={[
+            styles.note,
+            detail.split && styles.splitCenteredText,
+            { color: colors.tint },
+          ]}
+        >
+          {error}
+        </Text>
+      )}
+    </View>
+  );
+  const renderTrack = ({ item, index }: { item: (typeof songs)[number]; index: number }) => (
+    <View style={[styles.row, { borderBottomColor: colors.separator }]}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => void run(() => playAndOpenPlayer(songs, index))}
+        style={styles.song}
+      >
+        <Artwork item={item} size={44} radius={7} />
+        <View style={styles.fill}>
+          <Text
+            musicMetadata
+            numberOfLines={1}
+            style={{ color: colors.text, fontWeight: '600', fontSize: 16 }}
+          >
+            {item.title}
+          </Text>
+          <Text
+            musicMetadata
+            numberOfLines={1}
+            style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}
+          >
+            {item.artist}
+          </Text>
+        </View>
+      </Pressable>
+      {editing && (
+        <View style={styles.editActions}>
+          {([-1, 1] as const).map((direction) => (
+            <Pressable
+              key={direction}
+              accessibilityLabel={
+                item.title + (direction === -1 ? ' 위로 이동' : ' 아래로 이동')
+              }
+              disabled={
+                store.busy ||
+                (direction === -1 ? index === 0 : index === songs.length - 1)
+              }
+              style={styles.icon}
+              onPress={() =>
+                void run(() =>
+                  store.moveSong(
+                    preset.id,
+                    item.id,
+                    direction,
+                    songs.map((song) => song.id),
+                  ),
+                )
+              }
+            >
+              <Ionicons
+                name={direction === -1 ? 'chevron-up' : 'chevron-down'}
+                size={21}
+                color={colors.muted}
+              />
+            </Pressable>
+          ))}
+          <Pressable
+            accessibilityLabel={item.title + ' 목록에서 제거'}
+            disabled={store.busy}
+            style={styles.icon}
+            onPress={() => void run(() => store.removeSong(preset.id, item.id))}
+          >
+            <Ionicons name="remove-circle-outline" size={23} color={colors.tint} />
+          </Pressable>
+        </View>
+      )}
+    </View>
+  );
+  const emptyList = (
+    <Text style={[styles.empty, { color: colors.muted }]}>
+      재생할 곡이 없습니다.{'\n'}곡 추가 버튼으로 목록을 채워 보세요.
+    </Text>
+  );
   return (
     <View style={styles.fill}>
       <AsyncState
@@ -73,190 +310,69 @@ export default function PlaylistScreen() {
         error={query.isError && !query.data ? query.error.message : null}
         retry={() => void query.refetch()}
       >
-        <TabScrollEdgeFade>
-          <FlatList
-            data={songs}
-            windowSize={7}
-            initialNumToRender={10}
-            maxToRenderPerBatch={8}
-            keyExtractor={(song) => song.id}
-            contentContainerStyle={styles.list}
-            ListHeaderComponent={
-              <View>
-                <View style={[styles.cover, { backgroundColor: colors.surface }]}>
-                  <Ionicons name="musical-notes" size={48} color={colors.tint} />
-                </View>
-                <Text musicMetadata style={[styles.title, { color: colors.text }]}>
-                  {preset.name}
-                </Text>
-                <Text style={[styles.note, { color: colors.muted }]}>
-                  재생 가능한 {songs.length}곡
-                </Text>
-                {songs.length < preset.songIds.length && (
-                  <Text style={[styles.note, { color: colors.muted }]}>
-                    숨긴 곡이나 보관함에 없는 곡은 표시하지 않습니다.
-                  </Text>
-                )}
-                {query.data?.stale && (
-                  <Text style={[styles.note, { color: colors.muted }]}>
-                    오프라인 저장 목록입니다.
-                  </Text>
-                )}
-                {query.isRefetchError && (
-                  <Pressable onPress={() => void query.refetch()}>
-                    <Text style={[styles.note, { color: colors.tint }]}>
-                      {query.error.message} · 다시 시도
-                    </Text>
-                  </Pressable>
-                )}
-                <View style={styles.actions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={!songs.length}
-                    onPress={() => void run(() => playAndOpenPlayer(songs))}
-                    style={[
-                      styles.primary,
-                      { backgroundColor: colors.tint, opacity: songs.length ? 1 : 0.5 },
-                    ]}
-                  >
-                    <Ionicons name="play" size={20} color={primaryTextColor} />
-                    <Text style={[styles.primaryText, { color: primaryTextColor }]}>전체 재생</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={store.busy}
-                    onPress={() => setAdding(true)}
-                    style={[
-                      styles.primary,
-                      {
-                        backgroundColor: colors.surface,
-                        borderWidth: 1,
-                        borderColor: colors.separator,
-                      },
-                    ]}
-                  >
-                    <Ionicons name="add" size={22} color={colors.tint} />
-                    <Text style={{ color: colors.tint, fontWeight: '700' }}>곡 추가</Text>
-                  </Pressable>
-                </View>
-                <View style={styles.actions}>
-                  <Pressable
-                    disabled={store.busy}
-                    style={styles.action}
-                    onPress={() => setRename(true)}
-                  >
-                    <Text style={{ color: colors.tint }}>이름 변경</Text>
-                  </Pressable>
-                  <Pressable
-                    disabled={store.busy}
-                    style={styles.action}
-                    onPress={() => setEditing(!editing)}
-                  >
-                    <Text style={{ color: colors.tint }}>{editing ? '편집 완료' : '곡 편집'}</Text>
-                  </Pressable>
-                  <Pressable
-                    disabled={store.busy}
-                    style={styles.action}
-                    onPress={() =>
-                      Alert.alert('플레이리스트 삭제', `${preset.name} 목록을 삭제할까요?`, [
-                        { text: '취소', style: 'cancel' },
-                        {
-                          text: '삭제',
-                          style: 'destructive',
-                          onPress: () =>
-                            void run(async () => {
-                              await store.removePreset(preset.id);
-                              router.replace('/playlists');
-                            }),
-                        },
-                      ])
-                    }
-                  >
-                    <Text style={{ color: colors.muted }}>삭제</Text>
-                  </Pressable>
-                </View>
-                {error && (
-                  <Text accessibilityRole="alert" style={[styles.note, { color: colors.tint }]}>
-                    {error}
-                  </Text>
-                )}
-              </View>
-            }
-            ListEmptyComponent={
-              <Text style={[styles.empty, { color: colors.muted }]}>
-                재생할 곡이 없습니다.{'\n'}곡 추가 버튼으로 목록을 채워 보세요.
-              </Text>
-            }
-            renderItem={({ item, index }) => (
-              <View style={[styles.row, { borderBottomColor: colors.separator }]}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => void run(() => playAndOpenPlayer(songs, index))}
-                  style={styles.song}
-                >
-                  <Artwork item={item} size={44} radius={7} />
-                  <View style={styles.fill}>
-                    <Text
-                      musicMetadata
-                      numberOfLines={1}
-                      style={{ color: colors.text, fontWeight: '600', fontSize: 16 }}
-                    >
-                      {item.title}
-                    </Text>
-                    <Text
-                      musicMetadata
-                      numberOfLines={1}
-                      style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}
-                    >
-                      {item.artist}
-                    </Text>
-                  </View>
-                </Pressable>
-                {editing && (
-                  <View style={styles.editActions}>
-                    {([-1, 1] as const).map((direction) => (
-                      <Pressable
-                        key={direction}
-                        accessibilityLabel={
-                          item.title + (direction === -1 ? ' 위로 이동' : ' 아래로 이동')
-                        }
-                        disabled={
-                          store.busy ||
-                          (direction === -1 ? index === 0 : index === songs.length - 1)
-                        }
-                        style={styles.icon}
-                        onPress={() =>
-                          void run(() =>
-                            store.moveSong(
-                              preset.id,
-                              item.id,
-                              direction,
-                              songs.map((song) => song.id),
-                            ),
-                          )
-                        }
-                      >
-                        <Ionicons
-                          name={direction === -1 ? 'chevron-up' : 'chevron-down'}
-                          size={21}
-                          color={colors.muted}
-                        />
-                      </Pressable>
-                    ))}
-                    <Pressable
-                      accessibilityLabel={item.title + ' 목록에서 제거'}
-                      disabled={store.busy}
-                      style={styles.icon}
-                      onPress={() => void run(() => store.removeSong(preset.id, item.id))}
-                    >
-                      <Ionicons name="remove-circle-outline" size={23} color={colors.tint} />
-                    </Pressable>
-                  </View>
-                )}
-              </View>
-            )}
-          />
-        </TabScrollEdgeFade>
+        {detail.split ? (
+          <View
+            style={[
+              styles.splitContainer,
+              { maxWidth: detail.maxWidth, gap: detail.gap },
+            ]}
+          >
+            <View
+              style={[
+                styles.splitSummaryCard,
+                {
+                  width: detail.paneWidth,
+                  marginBottom: Math.max(24, safeBottom + 96),
+                  backgroundColor: colors.surface,
+                  borderColor: colors.separator,
+                },
+              ]}
+            >
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                bounces={false}
+                contentContainerStyle={styles.splitSummaryContent}
+              >
+                {summaryContent}
+              </ScrollView>
+            </View>
+            <View style={styles.splitTracks}>
+              <TabScrollEdgeFade>
+                <FlatList
+                  key={`${preset.id}-split`}
+                  data={songs}
+                  windowSize={7}
+                  initialNumToRender={10}
+                  maxToRenderPerBatch={8}
+                  keyExtractor={(song) => song.id}
+                  contentContainerStyle={[
+                    styles.splitList,
+                    { paddingBottom: 180 + safeBottom },
+                  ]}
+                  ListEmptyComponent={emptyList}
+                  renderItem={renderTrack}
+                />
+              </TabScrollEdgeFade>
+            </View>
+          </View>
+        ) : (
+          <TabScrollEdgeFade>
+            <FlatList
+              data={songs}
+              windowSize={7}
+              initialNumToRender={10}
+              maxToRenderPerBatch={8}
+              keyExtractor={(song) => song.id}
+              contentContainerStyle={[
+                styles.list,
+                contentWidth >= 600 && styles.readingList,
+              ]}
+              ListHeaderComponent={summaryContent}
+              ListEmptyComponent={emptyList}
+              renderItem={renderTrack}
+            />
+          </TabScrollEdgeFade>
+        )}
       </AsyncState>
       {rename && (
         <PlaylistNameDialog
@@ -274,6 +390,31 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 22 },
   list: { flexGrow: 1, padding: 22, paddingTop: 28, paddingBottom: 180 },
+  readingList: { width: '100%', maxWidth: LAYOUT_MAX_WIDTH.reading, alignSelf: 'center' },
+  splitContainer: {
+    flex: 1,
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    paddingHorizontal: 22,
+    paddingTop: 12,
+  },
+  splitSummaryCard: {
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+    alignSelf: 'flex-start',
+    maxHeight: '92%',
+  },
+  splitSummaryContent: { padding: 24 },
+  splitCover: { alignSelf: 'center', marginBottom: 16 },
+  splitTitle: { fontSize: 23, textAlign: 'center' },
+  splitCenteredText: { textAlign: 'center' },
+  splitActions: { flexDirection: 'column', gap: 10 },
+  splitPrimary: { justifyContent: 'center' },
+  splitSecondaryActions: { justifyContent: 'center' },
+  splitTracks: { flex: 1, minWidth: 0 },
+  splitList: { flexGrow: 1, paddingHorizontal: 8 },
   cover: {
     width: 96,
     height: 96,

@@ -14,8 +14,46 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export const MINI_PLAYER_INSET = 8;
 
+function MiniPlayerProgressBar({
+  active,
+  color,
+  trackColor,
+  fallbackDuration,
+}: {
+  active: boolean;
+  color: string;
+  trackColor: string;
+  fallbackDuration: number;
+}) {
+  const position = usePlaybackStore((state) => (active ? state.position : 0));
+  const duration = usePlaybackStore((state) => state.duration) || fallbackDuration;
+  const ratio = duration > 0 ? Math.max(0, Math.min(1, position / duration)) : 0;
+
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.progressTrack, { backgroundColor: trackColor }]}
+    >
+      <View
+        style={[
+          styles.progressFill,
+          { backgroundColor: color, width: `${ratio * 100}%` },
+        ]}
+      />
+    </View>
+  );
+}
+
 /** Standalone shell for Android, older iOS and the expanded iPad workspace. */
-export function MiniPlayer({ blurTarget }: { blurTarget: RefObject<ViewInstance | null> }) {
+export function MiniPlayer({
+  blurTarget,
+  expanded = false,
+}: {
+  blurTarget: RefObject<ViewInstance | null>;
+  expanded?: boolean;
+}) {
   const song = usePlaybackStore((state) => state.queue[state.index]);
   const playing = usePlaybackStore((state) => state.playing);
   const buffering = usePlaybackStore((state) => state.buffering);
@@ -81,7 +119,16 @@ export function MiniPlayer({ blurTarget }: { blurTarget: RefObject<ViewInstance 
         colors={colors}
         glassSupported={glass.supported}
         glassEnabled={glass.enabled}
+        expanded={expanded}
       />
+      {expanded && (
+        <MiniPlayerProgressBar
+          active={visible}
+          color={colors.tint}
+          trackColor={colors.chromeBorder + '55'}
+          fallbackDuration={song.duration}
+        />
+      )}
       {/* Draw above the clipped background so the rounded stroke stays visible. */}
       {!glass.enabled && (
         <View
@@ -110,5 +157,15 @@ const styles = StyleSheet.create({
     height: 64,
     borderRadius: 14,
     overflow: 'hidden',
+  },
+  progressTrack: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 2.5,
+  },
+  progressFill: {
+    height: '100%',
   },
 });

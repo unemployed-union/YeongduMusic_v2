@@ -19,7 +19,12 @@ import { foregroundColor } from '@/theme/appearance';
 import { useLiquidGlass } from '@/theme/liquid-glass';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { IOS_TAB_CONTENT_INSET, workspaceLayout } from '@/theme/layout';
+import {
+  IOS_TAB_CONTENT_INSET,
+  LAYOUT_MAX_WIDTH,
+  playlistGrid,
+  workspaceLayout,
+} from '@/theme/layout';
 
 const description =
   '기분과 상황에 맞는 목록을 여러 개 저장해 보세요. 이 기기에 저장되며 NAS 없이도 사용할 수 있습니다. NAS 연결 중에는 해당 계정의 목록을 사용합니다.';
@@ -29,7 +34,17 @@ export default function PlaylistsScreen() {
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const { width, height, fontScale } = useWindowDimensions();
-  const nativeHeader = Platform.OS === 'ios' && !workspaceLayout(width, height, fontScale).expanded;
+  const safeLeft = insets.left ?? 0;
+  const safeRight = insets.right ?? 0;
+  const safeHeight = height ?? 800;
+  const safeFontScale = fontScale ?? 1;
+  const usableWidth = width - safeLeft - safeRight;
+  const workspace = workspaceLayout(usableWidth, safeHeight, safeFontScale);
+  const nativeHeader = Platform.OS === 'ios' && !workspace.expanded;
+  const contentInset = nativeHeader ? IOS_TAB_CONTENT_INSET : 22;
+  const grid = playlistGrid(workspace.contentWidth, contentInset);
+  const wideHeader = grid.columns > 1;
+  const capped = grid.columns > 1 || workspace.sizeClass !== 'compact';
   const colors = useColors();
   const playlistPresets = usePlaylistStore((state) => state.profile.presets);
   const playlistReady = usePlaylistStore((state) => state.ready);
@@ -74,18 +89,26 @@ export default function PlaylistsScreen() {
         <>
           <TabScrollEdgeFade topEnabled={!nativeHeader}>
             <FlatList
+              key={grid.columns}
+              numColumns={grid.columns}
+              columnWrapperStyle={grid.columns > 1 ? { gap: grid.gap } : undefined}
               data={visiblePlaylists(playlistPresets, hiddenPlaylistIds)}
               keyExtractor={(item) => item.id}
-              contentContainerStyle={[styles.list, nativeHeader && styles.nativeList]}
+              contentContainerStyle={[
+                styles.list,
+                nativeHeader && styles.nativeList,
+                capped && styles.wideList,
+              ]}
               ListFooterComponent={<ServerPlaylists />}
               ListHeaderComponent={
-                <View>
+                <View style={wideHeader ? styles.wideHeader : undefined}>
                   <Pressable
                     accessibilityRole="button"
                     disabled={playlistBusy}
                     onPress={() => setCreating(true)}
                     style={[
                       styles.create,
+                      wideHeader && styles.wideCreate,
                       { backgroundColor: colors.tint },
                       glass.supported && { borderRadius: 26, minHeight: 52 },
                     ]}
@@ -97,7 +120,11 @@ export default function PlaylistsScreen() {
                   </Pressable>
                   <Text
                     accessibilityLabel={description}
-                    style={[styles.note, { color: colors.muted }]}
+                    style={[
+                      styles.note,
+                      wideHeader && styles.wideNote,
+                      { color: colors.muted },
+                    ]}
                   >
                     {description}
                   </Text>
@@ -119,6 +146,7 @@ export default function PlaylistsScreen() {
                   }
                   style={[
                     styles.card,
+                    grid.columns > 1 && { width: grid.itemWidth },
                     { backgroundColor: colors.surface, borderColor: colors.separator },
                     glass.supported && { borderRadius: 24, borderWidth: 0, padding: 16 },
                   ]}
@@ -161,6 +189,20 @@ const styles = StyleSheet.create({
   button: { padding: 16 },
   list: { flexGrow: 1, padding: 22, paddingTop: 0, paddingBottom: 180 },
   nativeList: { paddingHorizontal: IOS_TAB_CONTENT_INSET, paddingTop: 4 },
+  wideList: { width: '100%', maxWidth: LAYOUT_MAX_WIDTH.playlists, alignSelf: 'center' },
+  wideHeader: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 20,
+    marginBottom: 18,
+  },
+  wideNote: { flex: 1, marginBottom: 0 },
+  wideCreate: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 22,
+    minWidth: 196,
+    marginBottom: 0,
+  },
   note: { fontSize: 13, lineHeight: 20, marginBottom: 12 },
   create: {
     minHeight: 48,

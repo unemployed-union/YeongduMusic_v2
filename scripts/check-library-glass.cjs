@@ -16,7 +16,7 @@ function read(file, dependencies) {
 }
 let glass = { supported: true, enabled: true };
 const colors = { surface: '#111111', text: '#ffffff', tint: '#ff5588', rowSelected: '#ffffff14' };
-const native = { View: 'View', Pressable: 'Pressable', ScrollView: 'ScrollView', Modal: 'Modal', KeyboardAvoidingView: 'KeyboardAvoidingView', StyleSheet: { create: x => x, absoluteFill: {} }, Platform: { OS: 'ios' } };
+const native = { View: 'View', Pressable: 'Pressable', ScrollView: 'ScrollView', Modal: 'Modal', KeyboardAvoidingView: 'KeyboardAvoidingView', StyleSheet: { create: x => x, absoluteFill: {} }, Platform: { OS: 'ios' }, useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }) };
 const shared = {
   '@/theme/liquid-glass': { useLiquidGlass: () => glass },
   '@/theme/tokens': { useColors: () => colors, useAppColorScheme: () => 'dark' },
@@ -121,6 +121,7 @@ const { PlaylistSheet } = read('src/features/playlists/dialogs.tsx', {
   '@/services/playback/controller': {}, './rules': {}, '@/stores/playlists': {},
   '@/stores/hidden-music': {}, '@/features/hidden-music/rules': {},
   '@/theme/appearance': loadSource('src/theme/appearance.ts', {}),
+  '@/theme/layout': loadSource('src/theme/layout.ts', {}),
 });
 native.Platform.OS = 'ios';
 const sheetProps = { title: '음악 소스', children: jsx('Body', {}), onClose() {}, glassSurface: true };

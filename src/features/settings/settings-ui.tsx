@@ -9,7 +9,7 @@ import { ScrollEdgeFade } from '@/components/scroll-edge-fade';
 import { useColors } from '@/theme/tokens';
 import { settingsMenuStyles, useSettingsMenuIconStyle } from './settings-menu-layout';
 import { playHaptic } from '@/services/haptics';
-import { workspaceLayout } from '@/theme/layout';
+import { LAYOUT_MAX_WIDTH, workspaceLayout } from '@/theme/layout';
 import { useLiquidGlass } from '@/theme/liquid-glass';
 
 export function SettingsPage({
@@ -28,7 +28,7 @@ export function SettingsPage({
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
   const layout = workspaceLayout(width - insets.left - insets.right, height, fontScale);
-  const contentWidth = Math.min(1160, layout.contentWidth);
+  const contentWidth = Math.min(LAYOUT_MAX_WIDTH.overview, layout.contentWidth);
   const columns = overview && contentWidth >= 860 * Math.max(1, fontScale) ? 2 : 1;
   return (
     <View
@@ -44,7 +44,10 @@ export function SettingsPage({
           bottomOffset={16}
           contentContainerStyle={[
             styles.screen,
-            { maxWidth: overview ? 1160 : 840, paddingBottom: 24 + insets.bottom },
+            {
+              maxWidth: overview ? LAYOUT_MAX_WIDTH.overview : LAYOUT_MAX_WIDTH.reading,
+              paddingBottom: 24 + insets.bottom,
+            },
           ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -203,7 +206,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingTop: 16,
     width: '100%',
-    maxWidth: 840,
+    maxWidth: LAYOUT_MAX_WIDTH.reading,
     alignSelf: 'center',
   },
   cards: { flexDirection: 'row', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start' },

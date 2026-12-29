@@ -12,6 +12,7 @@ const MODE_SIZE = 24;
 const SKIP_SIZE = 30;
 const PLAY_SIZE = 68;
 const TOUCH_SIZE = 48;
+const MAX_CONTROLS_WIDTH = 380;
 
 interface Props {
   width: number;
@@ -39,8 +40,9 @@ export function PlayerTransportControls({
   const android = Platform.OS === 'android';
 
   // Share each gap without overlapping targets. The parent clips the outer edges.
+  const effectiveWidth = Math.min(width, MAX_CONTROLS_WIDTH);
   const occupied = 2 * ROW_PADDING + 2 * MODE_SIZE + 2 * SKIP_SIZE + PLAY_SIZE;
-  const gap = Math.max(0, Math.floor((width - occupied) / 4));
+  const gap = Math.max(0, Math.floor((effectiveWidth - occupied) / 4));
   const skipPadding = (TOUCH_SIZE - SKIP_SIZE) / 2;
   const modePadding = (TOUCH_SIZE - MODE_SIZE) / 2;
   const skipInset = Math.min(skipPadding, Math.floor(gap / 2));
@@ -152,6 +154,9 @@ export function PlayerTransportControls({
 export const styles = StyleSheet.create({
   secondaryControl: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   controls: {
+    width: '100%',
+    maxWidth: MAX_CONTROLS_WIDTH,
+    alignSelf: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',

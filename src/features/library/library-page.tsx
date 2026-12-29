@@ -314,7 +314,7 @@ export const LibraryPage = memo(function LibraryPage({
 });
 const styles = StyleSheet.create({
   spaciousList: { paddingTop: 20 },
-  spaciousAlbum: { marginBottom: 32 },
+  spaciousAlbum: { marginBottom: 24 },
   spaciousAlbumTitle: { marginTop: 12 },
   spaciousArtist: { height: 82 },
   fill: { flex: 1 },

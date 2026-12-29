@@ -41,7 +41,11 @@ export function MetadataEditor({
     }
   };
   return (
-    <PlaylistSheet title={tab === 'metadata' ? '메타데이터 수정' : '앨범아트 수정'} onClose={close}>
+    <PlaylistSheet
+      wide
+      title={tab === 'metadata' ? '메타데이터 수정' : '앨범아트 수정'}
+      onClose={close}
+    >
       <View style={styles.tabs} accessibilityRole="tablist">
         {(
           [

@@ -207,7 +207,13 @@ export function ConnectScreen() {
   );
 }
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 26, alignItems: 'stretch' },
+  content: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+    paddingHorizontal: 26,
+    alignItems: 'stretch',
+  },
   hero: {
     width: 112,
     height: 112,

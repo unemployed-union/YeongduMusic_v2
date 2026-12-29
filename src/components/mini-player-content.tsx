@@ -8,7 +8,7 @@ import { Artwork } from './artwork';
 import { PlaybackGlyph } from './playback-glyph';
 import { MarqueeText } from './marquee-text';
 import { japaneseMetadataLocale } from '@/theme/typography';
-import { next, togglePlayback } from '@/services/playback/controller';
+import { next, previous, togglePlayback } from '@/services/playback/controller';
 import { usePlaybackStore } from '@/stores/playback';
 import { usePlayerBackgroundStore } from '@/stores/player-background';
 import { playHaptic } from '@/services/haptics';
@@ -26,9 +26,10 @@ export type MiniPlayerContentProps = {
   embedded?: boolean;
   compact?: boolean;
   largeText?: boolean;
+  expanded?: boolean;
 };
 
-function openPlayer() {
+function openPlayer(panel?: 'queue') {
   const state = usePlaybackStore.getState();
   const song = state.queue[state.index];
   if (!song) {
@@ -36,7 +37,11 @@ function openPlayer() {
   }
   playHaptic('menu');
   usePlayerBackgroundStore.getState().selectArtwork(song, { immediate: true });
-  router.push('/player');
+  if (panel) {
+    router.push({ pathname: '/player', params: { panel } });
+  } else {
+    router.push('/player');
+  }
 }
 
 /** Presentation and user actions only: no engine, timers, or playback subscriptions. */
@@ -51,7 +56,10 @@ export function MiniPlayerContent({
   embedded = false,
   compact = false,
   largeText = false,
+  expanded = false,
 }: MiniPlayerContentProps) {
+  const showExpandedControls = expanded && !embedded && !compact;
+  const secondaryColor = glassSupported ? colors.text : colors.chromeMuted;
   let artworkSize = 45;
   if (compact) {
     artworkSize = 30;
@@ -84,7 +92,7 @@ export function MiniPlayerContent({
           accessibilityRole="button"
           accessibilityLabel={`${song.title}, ${song.artist}`}
           accessibilityHint="누르거나 위로 스와이프하면 전체 재생 화면이 열립니다"
-          onPress={openPlayer}
+          onPress={() => openPlayer()}
         >
           <Artwork item={song} size={artworkSize} radius={glassSupported ? 10 : 7} />
           <View style={styles.text}>
@@ -123,6 +131,19 @@ export function MiniPlayerContent({
             )}
           </View>
         </Pressable>
+        {showExpandedControls && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="이전 곡"
+            onPress={() => {
+              playHaptic('playback');
+              void previous().catch(() => {});
+            }}
+            style={styles.secondaryControl}
+          >
+            <Ionicons name="play-skip-back" size={20} color={secondaryColor} />
+          </Pressable>
+        )}
         <Pressable
           hitSlop={embedded ? undefined : 12}
           accessibilityRole="button"
@@ -149,6 +170,33 @@ export function MiniPlayerContent({
             />
           )}
         </Pressable>
+        {showExpandedControls && (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="다음 곡"
+              onPress={() => {
+                playHaptic('playback');
+                void next().catch(() => {});
+              }}
+              style={styles.secondaryControl}
+            >
+              <Ionicons name="play-skip-forward" size={20} color={secondaryColor} />
+            </Pressable>
+            <View
+              pointerEvents="none"
+              style={[styles.divider, { backgroundColor: colors.chromeBorder }]}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="재생 대기열"
+              onPress={() => openPlayer('queue')}
+              style={styles.secondaryControl}
+            >
+              <Ionicons name="list" size={21} color={secondaryColor} />
+            </Pressable>
+          </>
+        )}
         {embedded && !compact && (
           <Pressable
             accessibilityRole="button"
@@ -197,6 +245,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   glassControl: { width: 44, height: 44, borderRadius: 22 },
+  secondaryControl: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  divider: {
+    width: StyleSheet.hairlineWidth,
+    height: 22,
+    marginHorizontal: 2,
+    flexShrink: 0,
+  },
   // UIKit fixes the accessory height. Keep each action 44pt wide without overflow.
   embeddedControl: {
     width: 44,

@@ -9,12 +9,13 @@ import { MENU_LABELS } from '@/features/settings/menu-layout';
 import type { LibraryTab } from './library-page';
 import { TabletSidebar } from '@/components/tablet-sidebar';
 import { useMusicSources } from './use-music-sources';
+import { useLiquidGlass } from '@/theme/liquid-glass';
 
 const icons = {
-  albums: 'albums-outline',
-  songs: 'musical-notes-outline',
-  artists: 'person-outline',
-  favorites: 'heart-outline',
+  albums: { default: 'albums-outline', selected: 'albums' },
+  songs: { default: 'musical-notes-outline', selected: 'musical-notes' },
+  artists: { default: 'person-outline', selected: 'person' },
+  favorites: { default: 'heart-outline', selected: 'heart' },
 } as const;
 
 export function LibrarySidebar({
@@ -29,6 +30,7 @@ export function LibrarySidebar({
   onSelect: (tab: LibraryTab) => void;
 }) {
   const colors = useColors();
+  const glass = useLiquidGlass();
   const sources = useMusicSources();
   const source = useLocalMusicStore((state) => state.source);
   const setSource = useLocalMusicStore((state) => state.setSource);
@@ -37,44 +39,50 @@ export function LibrarySidebar({
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.muted }]}>
         둘러보기
       </Text>
-      {tabs.map((tab) => (
-        <Pressable
-          key={tab}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: selected === tab }}
-          onPress={() => {
-            if (tab !== selected) {
-              playHaptic('selection');
-              onSelect(tab);
-            }
-          }}
-          style={({ pressed }) => {
-            let tabBackgroundColor: string;
-            if (selected === tab) {
-              tabBackgroundColor = colors.tint + '18';
-            } else if (pressed) {
-              tabBackgroundColor = colors.rowPressed;
-            } else {
-              tabBackgroundColor = 'transparent';
-            }
-            return [
-              styles.item,
-              {
-                backgroundColor: tabBackgroundColor,
-              },
-            ];
-          }}
-        >
-          <Ionicons
-            name={icons[tab]}
-            size={22}
-            color={selected === tab ? colors.tint : colors.muted}
-          />
-          <Text style={[styles.label, { color: selected === tab ? colors.tint : colors.text }]}>
-            {MENU_LABELS[tab]}
-          </Text>
-        </Pressable>
-      ))}
+      {tabs.map((tab) => {
+        const isSelected = selected === tab;
+        const iconName = isSelected ? icons[tab].selected : icons[tab].default;
+
+        return (
+          <Pressable
+            key={tab}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isSelected }}
+            onPress={() => {
+              if (tab !== selected) {
+                playHaptic('selection');
+                onSelect(tab);
+              }
+            }}
+            style={({ pressed }) => {
+              let tabBackgroundColor: string;
+              if (isSelected) {
+                tabBackgroundColor = colors.tint + '18';
+              } else if (pressed) {
+                tabBackgroundColor = colors.rowPressed;
+              } else {
+                tabBackgroundColor = 'transparent';
+              }
+              return [
+                styles.item,
+                glass.supported && { borderRadius: 24 },
+                {
+                  backgroundColor: tabBackgroundColor,
+                },
+              ];
+            }}
+          >
+            <Ionicons
+              name={iconName}
+              size={22}
+              color={isSelected ? colors.tint : colors.muted}
+            />
+            <Text style={[styles.label, { color: isSelected ? colors.tint : colors.text }]}>
+              {MENU_LABELS[tab]}
+            </Text>
+          </Pressable>
+        );
+      })}
       <View style={[styles.divider, { backgroundColor: colors.separator }]} />
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.muted }]}>
         음악 소스
@@ -84,46 +92,51 @@ export function LibrarySidebar({
           모든 음악 소스의 좋아요한 곡을 표시합니다.
         </Text>
       ) : (
-        sources.map((value) => (
-          <Pressable
-            key={value}
-            accessibilityRole="button"
-            accessibilityState={{ selected: source === value }}
-            onPress={() => {
-              if (source !== value) {
-                playHaptic('selection');
-                setSource(value);
-              }
-            }}
-            style={({ pressed }) => {
-              let sourceBackgroundColor: string;
-              if (source === value) {
-                sourceBackgroundColor = colors.rowSelected;
-              } else if (pressed) {
-                sourceBackgroundColor = colors.rowPressed;
-              } else {
-                sourceBackgroundColor = 'transparent';
-              }
-              return [
-                styles.item,
-                {
-                  backgroundColor: sourceBackgroundColor,
-                },
-              ];
-            }}
-          >
-            <Ionicons
-              name={sourceIcons[value]}
-              size={19}
-              color={source === value ? colors.tint : colors.muted}
-            />
-            <Text
-              style={[styles.sourceLabel, { color: source === value ? colors.tint : colors.text }]}
+        sources.map((value) => {
+          const isSelected = source === value;
+
+          return (
+            <Pressable
+              key={value}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
+              onPress={() => {
+                if (source !== value) {
+                  playHaptic('selection');
+                  setSource(value);
+                }
+              }}
+              style={({ pressed }) => {
+                let sourceBackgroundColor: string;
+                if (isSelected) {
+                  sourceBackgroundColor = colors.rowSelected;
+                } else if (pressed) {
+                  sourceBackgroundColor = colors.rowPressed;
+                } else {
+                  sourceBackgroundColor = 'transparent';
+                }
+                return [
+                  styles.item,
+                  glass.supported && { borderRadius: 24 },
+                  {
+                    backgroundColor: sourceBackgroundColor,
+                  },
+                ];
+              }}
             >
-              {musicSourceLabels[value]}
-            </Text>
-          </Pressable>
-        ))
+              <Ionicons
+                name={sourceIcons[value]}
+                size={19}
+                color={isSelected ? colors.tint : colors.muted}
+              />
+              <Text
+                style={[styles.sourceLabel, { color: isSelected ? colors.tint : colors.text }]}
+              >
+                {musicSourceLabels[value]}
+              </Text>
+            </Pressable>
+          );
+        })
       )}
     </TabletSidebar>
   );

@@ -12,7 +12,7 @@ import { ContentTransition } from './content-transition';
 import { TabletSidebar } from './tablet-sidebar';
 import { BOTTOM_MENU_ROUTES } from '@/features/settings/menu-layout';
 import { tabletTabInfo } from '@/features/settings/tablet-tab-navigation';
-import { workspaceLayout } from '@/theme/layout';
+import { miniPlayerLayout, workspaceLayout } from '@/theme/layout';
 import type { NativeTabFrameProps } from './native-tab-frame';
 
 export function NativeTabFrame(props: NativeTabFrameProps) {
@@ -24,14 +24,15 @@ function Frame({ children, active, detail }: NativeTabFrameProps) {
   const target = useRef<ViewInstance | null>(null);
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
-  const workspace = workspaceLayout(width, height, fontScale);
+  const usableWidth = width - (insets.left ?? 0) - (insets.right ?? 0);
+  const workspace = workspaceLayout(usableWidth, height, fontScale);
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
   const info = tabletTabInfo({
     name: BOTTOM_MENU_ROUTES[active],
     ...(detail && { state: { routes: [detail] } }),
   });
   const sidebar = workspace.expanded && !info.libraryHome;
-  const miniWidth = Math.min(760, workspace.contentWidth);
+  const mini = miniPlayerLayout(workspace.contentWidth);
   // Reserve UIKit's measured safe area for system tabs and their accessory.
   const bottom = keyboardVisible ? 0 : insets.bottom;
   return (
@@ -52,14 +53,15 @@ function Frame({ children, active, detail }: NativeTabFrameProps) {
               styles.mini,
               { bottom: bottom + MINI_PLAYER_INSET },
               workspace.expanded && {
-                width: miniWidth,
+                width: mini.width,
                 left:
-                  (sidebar ? 0 : workspace.sidebarWidth) + (workspace.contentWidth - miniWidth) / 2,
+                  (sidebar ? 0 : workspace.sidebarWidth) +
+                  (workspace.contentWidth - mini.width) / 2,
                 alignSelf: 'auto',
               },
             ]}
           >
-            <MiniPlayer blurTarget={target} />
+            <MiniPlayer blurTarget={target} expanded={mini.expanded} />
           </View>
         )}
       </ContentTransition>

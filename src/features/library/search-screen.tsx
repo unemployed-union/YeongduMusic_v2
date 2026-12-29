@@ -26,7 +26,7 @@ import { playAndOpenPlayer } from '@/features/playback/play-and-open-player';
 import { useColors } from '@/theme/tokens';
 import { useLiquidGlass } from '@/theme/liquid-glass';
 import { Stack } from 'expo-router';
-import { workspaceLayout } from '@/theme/layout';
+import { LAYOUT_MAX_WIDTH, libraryGrid, workspaceLayout } from '@/theme/layout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function SearchScreen() {
@@ -34,7 +34,19 @@ export default function SearchScreen() {
   const glass = useLiquidGlass();
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
-  const nativeSearch = Platform.OS === 'ios' && !workspaceLayout(width, height, fontScale).expanded;
+  const safeLeft = insets.left ?? 0;
+  const safeRight = insets.right ?? 0;
+  const safeHeight = height ?? 800;
+  const safeFontScale = fontScale ?? 1;
+  const usableWidth = width - safeLeft - safeRight;
+  const workspace = workspaceLayout(usableWidth, safeHeight, safeFontScale);
+  const nativeSearch = Platform.OS === 'ios' && !workspace.expanded;
+  const capped = !nativeSearch && workspace.sizeClass !== 'compact';
+  const searchContainerWidth = capped
+    ? Math.min(LAYOUT_MAX_WIDTH.search, workspace.contentWidth)
+    : workspace.contentWidth;
+  const resultGrid = libraryGrid(searchContainerWidth, false, false, 22);
+  const resultColumns = capped ? resultGrid.columns : 1;
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
   const [input, setInput] = useState('');
   const [term, setTerm] = useState('');
@@ -84,7 +96,7 @@ export default function SearchScreen() {
   } else if (!hasResultsList) {
     searchContent = (
       <AsyncState error={query.isError && !query.data ? query.error.message : null} retry={refresh}>
-        <View style={styles.list}>
+        <View style={[styles.list, capped && styles.cappedList]}>
           {resultSummary}
           <Text style={[styles.empty, { color: colors.muted }]}>
             “{term.trim()}”에 대한 검색 결과가 없습니다.
@@ -96,7 +108,9 @@ export default function SearchScreen() {
     searchContent = (
       <TabScrollEdgeFade topEnabled={!nativeSearch}>
         <FlatList
-          key={term.trim()}
+          key={`${term.trim()}-${resultColumns}`}
+          numColumns={resultColumns}
+          columnWrapperStyle={resultColumns > 1 ? { gap: resultGrid.gap } : undefined}
           data={songs}
           windowSize={7}
           initialNumToRender={10}
@@ -104,6 +118,7 @@ export default function SearchScreen() {
           keyExtractor={(song) => song.id}
           contentContainerStyle={[
             styles.list,
+            capped && styles.cappedList,
             keyboardVisible ? styles.listWithKeyboard : styles.listWithSongs,
           ]}
           contentInsetAdjustmentBehavior={nativeSearch ? 'automatic' : undefined}
@@ -120,15 +135,21 @@ export default function SearchScreen() {
             />
           }
           ListHeaderComponent={resultSummary}
-          renderItem={({ item, index }) => (
-            <SongRow
-              song={item}
-              onPress={() => {
-                Keyboard.dismiss();
-                void playAndOpenPlayer(songs, index);
-              }}
-            />
-          )}
+          renderItem={({ item, index }) => {
+            const row = (
+              <SongRow
+                song={item}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  void playAndOpenPlayer(songs, index);
+                }}
+              />
+            );
+            if (resultColumns > 1) {
+              return <View style={{ width: resultGrid.itemWidth }}>{row}</View>;
+            }
+            return row;
+          }}
         />
       </TabScrollEdgeFade>
     );
@@ -179,6 +200,7 @@ export default function SearchScreen() {
         <View
           style={[
             styles.search,
+            capped && styles.cappedSearch,
             { backgroundColor: colors.surface, borderColor: colors.separator },
             glass.supported && {
               minHeight: 44,
@@ -209,6 +231,20 @@ export default function SearchScreen() {
             autoCorrect={false}
             autoCapitalize="none"
           />
+          {input.length > 0 && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="검색어 지우기"
+              hitSlop={8}
+              onPress={() => {
+                setInput('');
+                setTerm('');
+              }}
+              style={styles.clearButton}
+            >
+              <Ionicons name="close-circle" size={19} color={colors.muted} />
+            </Pressable>
+          )}
         </View>
       )}
       {nativeSearch && !hasResultsList ? (
@@ -243,9 +279,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
   },
   input: { flex: 1, fontSize: 16 },
+  clearButton: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cappedSearch: {
+    width: '100%',
+    maxWidth: LAYOUT_MAX_WIDTH.search - 44,
+    marginHorizontal: 0,
+    alignSelf: 'center',
+  },
   prompt: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, paddingBottom: 130 },
   promptText: { fontSize: 15 },
   list: { flexGrow: 1, paddingHorizontal: 22 },
+  cappedList: { width: '100%', maxWidth: LAYOUT_MAX_WIDTH.search, alignSelf: 'center' },
   listWithSongs: { paddingBottom: 180 },
   listWithKeyboard: { paddingBottom: 24 },
   results: { fontSize: 13, fontWeight: '700', paddingTop: 28, paddingBottom: 9 },

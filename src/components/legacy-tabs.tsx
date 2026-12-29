@@ -13,7 +13,7 @@ import { BOTTOM_MENU_ROUTES, MENU_LABELS } from '@/features/settings/menu-layout
 import { TabMenuSelection } from '@/features/settings/tab-menu-selection';
 import { ScreenBlurTargetContext } from '@/components/screen-blur-target';
 import { useBlurIntensity } from '@/stores/blur-preferences';
-import { workspaceLayout } from '@/theme/layout';
+import { miniPlayerLayout, workspaceLayout } from '@/theme/layout';
 import { TabletSidebar } from '@/components/tablet-sidebar';
 import { ContentTitleBar } from '@/components/content-title-bar';
 import { ContentTransition } from '@/components/content-transition';
@@ -28,7 +28,8 @@ export default function LegacyTabsLayout() {
   const blurEnabled = blurIntensity > 0 && !glass.reduceTransparency;
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
-  const workspace = workspaceLayout(width, height, fontScale);
+  const usableWidth = width - (insets.left ?? 0) - (insets.right ?? 0);
+  const workspace = workspaceLayout(usableWidth, height, fontScale);
   const tablet = workspace.expanded;
   const tabInset = tablet ? insets.bottom : TAB_BAR_HEIGHT + insets.bottom;
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
@@ -61,7 +62,7 @@ export default function LegacyTabsLayout() {
       layout={({ children, state, navigation }) => {
         const info = tabletTabInfo(state.routes[state.index]);
         const sidebar = tablet && !info.libraryHome;
-        const miniWidth = Math.min(760, workspace.contentWidth);
+        const mini = miniPlayerLayout(workspace.contentWidth);
         return (
           <View style={[styles.content, { flexDirection: 'row' }]}>
             <TabMenuSelection navigation={navigation} />
@@ -76,15 +77,18 @@ export default function LegacyTabsLayout() {
                     styles.mini,
                     { bottom: tabInset + MINI_PLAYER_INSET },
                     tablet && {
-                      width: miniWidth,
+                      width: mini.width,
                       left:
                         (sidebar ? 0 : workspace.sidebarWidth) +
-                        (workspace.contentWidth - miniWidth) / 2,
+                        (workspace.contentWidth - mini.width) / 2,
                       alignSelf: 'auto',
                     },
                   ]}
                 >
-                  <MiniPlayer blurTarget={targetFor(state.routes[state.index].name)} />
+                  <MiniPlayer
+                    blurTarget={targetFor(state.routes[state.index].name)}
+                    expanded={mini.expanded}
+                  />
                 </View>
               )}
             </ContentTransition>

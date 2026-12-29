@@ -37,7 +37,7 @@ export function AlbumArtworkEditor({
     }
   };
   return (
-    <PlaylistSheet title={title} onClose={close}>
+    <PlaylistSheet wide title={title} onClose={close}>
       <ScrollEdgeFade fill={false} backgroundColor={colors.surface}>
         <ScrollView
           keyboardShouldPersistTaps="handled"
