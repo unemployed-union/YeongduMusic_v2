@@ -1,4 +1,6 @@
 import { createSerialQueue } from '@/services/async/serial-queue';
+import { deleteSecureValue, writeSecureValueWithRollback } from '@/services/preferences/secure-slot';
+import { clearLibraryCache } from '@/services/music-providers/cache';
 import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
@@ -13,6 +15,7 @@ import {
   type S3PublicConnection,
 } from '@/services/s3/api';
 import type { Song } from '@/types/music';
+import { reuseLibraryItems } from '@/services/music-providers/library-policy';
 
 const KEY = 'yeongdu-s3-connection-v1';
 type State = {
@@ -21,13 +24,16 @@ type State = {
   loading: boolean;
   connection: S3PublicConnection | null;
   songs: Song[];
+  stale: boolean;
+  validatedAt: number;
   error: string | null;
   scanned: number;
   generation: number;
   bootstrap: () => Promise<void>;
   connect: (input: S3Input) => Promise<void>;
   disconnect: () => Promise<void>;
-  refresh: () => Promise<void>;
+  refresh: (signal?: AbortSignal) => Promise<void>;
+  cancelLibrary: () => void;
   cancel: () => void;
   source: (song: Song) => Promise<{ uri: string }>;
   fileRequest: (
@@ -40,6 +46,7 @@ type State = {
 export const useS3Store = create<State>((set, get) => {
   let credentials: S3Connection | null = null;
   let request: AbortController | null = null;
+  let fullRequest: Promise<void> | null = null;
   const { run: exclusive } = createSerialQueue();
   const current = (generation: number) => get().generation === generation;
   const supported = () => {
@@ -48,6 +55,7 @@ export const useS3Store = create<State>((set, get) => {
     }
   };
   function begin() {
+    fullRequest = null;
     request?.abort();
     request = new AbortController();
     credentials = null;
@@ -60,6 +68,7 @@ export const useS3Store = create<State>((set, get) => {
       scanned: 0,
       connection: null,
       songs: [],
+      validatedAt: 0,
       error: null,
     });
     return { generation, signal: request.signal };
@@ -74,6 +83,8 @@ export const useS3Store = create<State>((set, get) => {
     loading: false,
     connection: null,
     songs: [],
+    stale: false,
+    validatedAt: 0,
     error: null,
     scanned: 0,
     generation: 0,
@@ -107,11 +118,7 @@ export const useS3Store = create<State>((set, get) => {
           set({ ready: true, busy: false });
         }
       }
-      if (current(generation) && get().connection) {
-        await get()
-          .refresh()
-          .catch(() => {});
-      }
+      // The selected Provider loads music after connection restoration.
     },
     connect: async (input) => {
       const { generation, signal } = begin();
@@ -127,20 +134,20 @@ export const useS3Store = create<State>((set, get) => {
           }
         });
         await exclusive(async () => {
-          if (!current(generation)) {
-            return;
-          }
-          await SecureStore.setItemAsync(KEY, JSON.stringify(connection));
-          // Cleanup remains inside the write barrier; it cannot delete a newer connection.
-          if (!current(generation)) {
-            await SecureStore.deleteItemAsync(KEY);
-          }
+          await writeSecureValueWithRollback(KEY, JSON.stringify(connection), () =>
+            current(generation),
+          );
         });
         if (!current(generation)) {
           return;
         }
         credentials = connection;
-        set({ connection: publicS3Connection(connection), songs });
+        set({
+          connection: publicS3Connection(connection),
+          songs,
+          validatedAt: Date.now(),
+          stale: false,
+        });
       } catch (error) {
         if (current(generation)) {
           set({ error: message(error) });
@@ -156,10 +163,9 @@ export const useS3Store = create<State>((set, get) => {
       try {
         supported();
         await exclusive(async () => {
-          if (current(generation)) {
-            await SecureStore.deleteItemAsync(KEY);
-          }
+          await deleteSecureValue(KEY, () => current(generation));
         });
+        void clearLibraryCache('s3:').catch(() => {});
       } catch {
         if (current(generation)) {
           set({
@@ -175,6 +181,7 @@ export const useS3Store = create<State>((set, get) => {
     cancel: () => {
       request?.abort();
       request = null;
+      fullRequest = null;
       set({
         generation: get().generation + 1,
         ready: true,
@@ -183,36 +190,74 @@ export const useS3Store = create<State>((set, get) => {
         error: 'S3 요청을 취소했습니다.',
       });
     },
-    refresh: async () => {
-      if (!credentials || get().busy) {
-        return;
+    cancelLibrary: () => {
+      if (get().loading) {
+        request?.abort();
+        request = null;
+        fullRequest = null;
+        set({ loading: false });
       }
-      const connection = credentials;
-      const generation = get().generation;
-      request?.abort();
-      const task = new AbortController();
-      request = task;
-      set({ loading: true, scanned: 0, error: null });
-      try {
-        const songs = await loadS3Songs(connection, task.signal, (scanned) => {
-          if (current(generation) && request === task) {
-            set({ scanned });
+    },
+    refresh: (signal) => {
+      if (fullRequest) {
+        return fullRequest;
+      }
+      const work = (async () => {
+        if (!credentials || get().busy) {
+          return;
+        }
+        const connection = credentials;
+        const generation = get().generation;
+        request?.abort();
+        const task = new AbortController();
+        request = task;
+        const abortFromCaller = () => task.abort();
+        signal?.addEventListener('abort', abortFromCaller, { once: true });
+        if (signal?.aborted) {
+          abortFromCaller();
+        }
+        set({ loading: true, scanned: 0, error: null });
+        try {
+          const songs = await loadS3Songs(connection, task.signal, (scanned) => {
+            if (current(generation) && request === task) {
+              set({ scanned });
+            }
+          });
+          if (signal?.aborted) {
+            throw new S3RequestError('S3 요청이 취소되었습니다.');
           }
-        });
-        if (current(generation) && request === task && !task.signal.aborted) {
-          set({ songs });
+          if (current(generation) && request === task && !task.signal.aborted) {
+            set({
+              songs: reuseLibraryItems(get().songs, songs),
+              validatedAt: Date.now(),
+              stale: false,
+            });
+          }
+        } catch (error) {
+          if (signal?.aborted) {
+            throw new S3RequestError('S3 요청이 취소되었습니다.');
+          }
+          if (current(generation) && request === task && !task.signal.aborted) {
+            set({ error: message(error) });
+            throw error;
+          }
+        } finally {
+          signal?.removeEventListener('abort', abortFromCaller);
+          if (current(generation) && request === task) {
+            request = null;
+            set({ loading: false });
+          }
         }
-      } catch (error) {
-        if (current(generation) && request === task && !task.signal.aborted) {
-          set({ error: message(error) });
-          throw error;
-        }
-      } finally {
-        if (current(generation) && request === task) {
-          request = null;
-          set({ loading: false });
-        }
-      }
+      })();
+      fullRequest = work;
+      void work
+        .finally(() => {
+          if (fullRequest === work) {
+            fullRequest = null;
+          }
+        })
+        .catch(() => {});
+      return work;
     },
     recordWrittenSong: (song) => {
       if (song.source !== 's3' || get().connection?.id !== song.s3.connectionId) {
@@ -220,6 +265,7 @@ export const useS3Store = create<State>((set, get) => {
       }
       request?.abort();
       request = null;
+      fullRequest = null;
       set((state) => ({
         songs: state.songs.map((item) => (item.id === song.id ? song : item)),
         loading: false,

@@ -18,7 +18,11 @@ type HiddenState = {
   hideSelectedPreset: () => Promise<void>;
   setQuickHidePreset: (id: string) => Promise<void>;
   setQuickHidePlaylist: (id: string, selected: boolean) => Promise<void>;
-  restoreProfile: (profile: HiddenMusicProfile, scope: string) => Promise<void>;
+  restoreProfile: (
+    profile: HiddenMusicProfile,
+    scope: string,
+    options?: { skipBiometricVerify?: boolean },
+  ) => Promise<void>;
   setBiometricLock: (enabled: boolean) => Promise<void>;
   savePreset: (preset: HiddenPreset) => Promise<void>;
   togglePreset: (id: string) => Promise<void>;
@@ -177,13 +181,15 @@ export const useHiddenMusicStore = create<HiddenState>((set, get) => {
           : (profile.quickHidePlaylistIds ?? []).filter((value) => value !== id),
       }));
     },
-    restoreProfile: async (profile, scope) => {
+    restoreProfile: async (profile, scope, options) => {
       const clean = parseProfile(JSON.stringify(profile));
       if (get().scope !== scope) {
         throw new Error('계정이 변경되었습니다. 현재 계정의 백업을 선택해 주세요.');
       }
       const current = generation;
-      await persist(() => clean, clean.biometricLock && !get().profile.biometricLock);
+      const shouldVerify =
+        !options?.skipBiometricVerify && clean.biometricLock && !get().profile.biometricLock;
+      await persist(() => clean, shouldVerify);
       if (current !== generation) {
         throw new Error('계정이 변경되었습니다. 다시 시도해 주세요.');
       }

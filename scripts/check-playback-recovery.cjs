@@ -11,7 +11,7 @@ const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
 }).outputText;
 const values = new Map();
 const storage = { getItem: async key => values.get(key) ?? null, setItem: async (key, value) => { values.set(key, value); }, removeItem: async key => { values.delete(key); } };
-const auth = create(() => ({ mode: 'nas', session: { baseUrl: 'https://example.invalid', account: 'tester' } }));
+const auth = create(() => ({ mode: 'nas', session: { baseUrl: 'https://example.invalid', account: 'tester', apis: { 'SYNO.AudioStation.Cover': { path: 'cover.cgi', minVersion: 1, maxVersion: 3 } } } }));
 const privacy = create(() => ({ ready: true, scope: 'https://example.invalid:tester', profile: { presets: [] } }));
 const local = create(() => ({ songs: [] }));
 const drive = create(() => ({ account: { id: 'drive-account' }, files: [{ id: 'file-id' }], songs: [] }));
@@ -36,7 +36,7 @@ const modules = {
 };
 const moduleExports = {};
 new Function('require', 'exports', 'setTimeout', 'clearTimeout', code)(name => {
-  Object.assign(modules, { ...require('./test-cloud-fixtures.cjs').cloudFixtures(), ...modules });
+  Object.assign(modules, { ...require('./test-cloud-fixtures.cjs').cloudFixtures({}, modules), ...modules });
   if (!(name in modules)) throw new Error(`Unexpected dependency: ${name}`);
   return modules[name];
 }, moduleExports, setTimeout, clearTimeout);
@@ -74,9 +74,9 @@ async function checkRootRemount({ playing = true, cold = false, theme = 'dark', 
     react: { useEffect: effect => effects.push(effect), useMemo: compute => compute(), useRef: value => ({ current: value }) },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     '@/components/text': { Text: 'Text' },
-  'react-native': { View: 'View', ActivityIndicator: 'Spinner', Pressable: 'Button', Text: 'Text', useColorScheme: () => 'dark', useWindowDimensions: () => ({ width: tablet ? 1280 : 400, height: 800, fontScale: 1 }), AppState: { addEventListener: () => ({ remove() {} }) } },
+  'react-native': { Platform: { OS: 'ios' }, View: 'View', ActivityIndicator: 'Spinner', Pressable: 'Button', Text: 'Text', useColorScheme: () => 'dark', useWindowDimensions: () => ({ width: tablet ? 1280 : 400, height: 800, fontScale: 1 }), AppState: { addEventListener: () => ({ remove() {} }) } },
     'react-native-gesture-handler': { GestureHandlerRootView: 'Root' },
-    'expo-router': { router: { navigate: route => navigation.push(route) }, DarkTheme: {}, DefaultTheme: {}, ThemeProvider: 'Theme', Stack: Object.assign('Stack', { Screen: 'Screen' }) },
+    'expo-router': { useSegments: () => ['(tabs)', '(library)'], router: { navigate: route => navigation.push(route) }, DarkTheme: {}, DefaultTheme: {}, ThemeProvider: 'Theme', Stack: Object.assign('Stack', { Screen: 'Screen' }) },
     '@tanstack/react-query': { QueryClient: class {}, QueryClientProvider: 'QueryProvider' },
     'expo-status-bar': { StatusBar: 'StatusBar' },
     'react-native-keyboard-controller': { KeyboardProvider: 'KeyboardProvider' },
@@ -98,7 +98,9 @@ async function checkRootRemount({ playing = true, cold = false, theme = 'dark', 
     } },
     '@/services/playback/persistence': { readRestoredPlayback: async () => { savedReads++; return saved; }, startPlaybackPersistence: () => { persistenceStarts++; return () => {}; } },
     '@/theme/tokens': { useColors: () => ({}), useAppColorScheme: () => theme },
+    '@/theme/typography': { androidFontFamily: undefined },
     '@/features/metadata/automatic-metadata': { AutomaticMetadata: 'AutomaticMetadata' },
+    '@/features/settings/settings-presentation': { settingsPresentationOptions: () => ({}) },
   };
   const rootCode = ts.transpileModule(fs.readFileSync(path.join(__dirname, '..', 'src/app/_layout.tsx'), 'utf8'), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -21,7 +22,10 @@ import { mockAlbums } from '@/features/library/mock-repository';
 import { playAndOpenPlayer } from '@/features/playback/play-and-open-player';
 import { useAlbumSongs } from '@/features/library/queries';
 import { albumArtistLabel, albumTitleFromId } from '@/features/library/album-library';
+import { albumDiscLayout, type AlbumTrackRow } from '@/features/library/album-disc-layout';
+import { foregroundColor } from '@/theme/appearance';
 import { useAppColorScheme, useColors } from '@/theme/tokens';
+import { japaneseMetadataLocale } from '@/theme/typography';
 import type { Album, Song } from '@/types/music';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLibraryDetailPreferences } from '@/stores/library-detail-preferences';
@@ -44,6 +48,7 @@ export default function AlbumScreen() {
     artworkUrl?: string;
   }>();
   const colors = useColors();
+  const playColor = foregroundColor(colors.tint);
   const scheme = useAppColorScheme();
   const focused = useIsFocused();
   const headerHeight = useHeaderHeight();
@@ -52,8 +57,10 @@ export default function AlbumScreen() {
   const width = workspaceLayout(window.width, window.height, window.fontScale).contentWidth;
   const columns = libraryGrid(width, false).columns;
   const wide = width >= 700;
-  const detail = useLibraryDetailPreferences();
-  const loadDetail = detail.load;
+  const detailReady = useLibraryDetailPreferences((state) => state.ready);
+  const detailLoadError = useLibraryDetailPreferences((state) => state.loadError);
+  const albumColorsEnabled = useLibraryDetailPreferences((state) => state.preferences.albumColors);
+  const loadDetail = useLibraryDetailPreferences((state) => state.load);
   useEffect(() => {
     void loadDetail();
   }, [loadDetail]);
@@ -70,6 +77,7 @@ export default function AlbumScreen() {
   );
   const query = useAlbumSongs(album);
   const songs = query.data?.items ?? EMPTY_SONGS;
+  const discLayout = useMemo(() => albumDiscLayout(songs, columns), [songs, columns]);
   const artist = useMemo(
     () =>
       albumTitleFromId(album.id) !== null && songs.length ? albumArtistLabel(songs) : album.artist,
@@ -84,9 +92,9 @@ export default function AlbumScreen() {
     palette: artworkSong ? artworkSong.palette : album.palette,
   };
   const decorated =
-    detail.ready &&
-    !detail.loadError &&
-    detail.preferences.albumColors &&
+    detailReady &&
+    !detailLoadError &&
+    albumColorsEnabled &&
     !hideArtwork &&
     !!(artworkAlbum.artworkUrl || artworkAlbum.palette);
   const { colors: albumColors, ready: colorsReady } = useAlbumColors(
@@ -94,11 +102,26 @@ export default function AlbumScreen() {
     artworkAlbum.palette,
     decorated,
   );
-  const appearanceReady = detail.ready && colorsReady;
+  const appearanceReady = detailReady && colorsReady;
   const artworkSize = Math.max(100, Math.min(width - 100, 292));
   const [heroHeight, setHeroHeight] = useState(artworkSize + 170 + headerHeight);
-  const header = useAlbumHeader(album.id, heroHeight, headerHeight);
-  const lightHeader = appearanceReady && decorated && songs.length > 0 && !header.overSongs;
+  const { listRef, onScroll, gradientStyle, backdropStyle, overSongs } = useAlbumHeader(
+    album.id,
+    heroHeight,
+    headerHeight,
+  );
+  const backdrop = appearanceReady && decorated && songs.length > 0 && (
+    <LinearGradient
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      colors={albumColors}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={[styles.backdrop, { height: heroHeight }]}
+    />
+  );
+  const lightHeader = appearanceReady && decorated && songs.length > 0 && !overSongs;
   const [starting, setStarting] = useState(false);
   const [playError, setPlayError] = useState<string | null>(null);
   const [editingArtwork, setEditingArtwork] = useState(false);
@@ -107,7 +130,7 @@ export default function AlbumScreen() {
       setStarting(true);
       setPlayError(null);
       try {
-        await playAndOpenPlayer(songs, selected);
+        await playAndOpenPlayer(songs, selected, true);
       } catch (error) {
         setPlayError(error instanceof Error ? error.message : '앨범을 재생할 수 없습니다.');
       } finally {
@@ -117,17 +140,28 @@ export default function AlbumScreen() {
     [songs],
   );
   const renderSong = useCallback(
-    ({ item, index }: { item: Song; index: number }) => (
-      <View style={[styles.song, { backgroundColor: colors.background, width: width / columns }]}>
-        <SongRow
-          song={item}
-          index={index}
-          favoriteLocation="album"
-          onPress={() => void play(index)}
-        />
+    ({ item }: { item: AlbumTrackRow }) => (
+      <View style={{ backgroundColor: colors.background }}>
+        {item.showDiscHeading && (
+          <Text accessibilityRole="header" style={[styles.discHeading, { color: colors.muted }]}>
+            DISC {item.discNumber}
+          </Text>
+        )}
+        <View style={styles.trackRow}>
+          {item.tracks.map((track) => (
+            <View key={track.song.id} style={[styles.song, { width: width / columns }]}>
+              <SongRow
+                song={track.song}
+                index={track.trackNumber - 1}
+                favoriteLocation="album"
+                onPress={() => void play(track.queueIndex)}
+              />
+            </View>
+          ))}
+        </View>
       </View>
     ),
-    [colors.background, play, width, columns],
+    [colors.background, colors.muted, play, width, columns],
   );
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -140,17 +174,14 @@ export default function AlbumScreen() {
       {focused && (
         <StatusBar style={lightHeader || scheme === 'dark' ? 'light' : 'dark'} animated />
       )}
-      {appearanceReady && decorated && songs.length > 0 && (
-        <LinearGradient
+      {Platform.OS === 'ios' && backdrop ? (
+        <Animated.View
           pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          colors={albumColors}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.backdrop, { height: heroHeight }]}
-        />
-      )}
+          style={[styles.backdrop, styles.stretchOrigin, { height: heroHeight }, backdropStyle]}
+        >
+          {backdrop}
+        </Animated.View>
+      ) : backdrop}
       <AsyncState
         loading={query.isPending || !appearanceReady}
         error={query.isError && !query.data ? query.error.message : null}
@@ -159,15 +190,15 @@ export default function AlbumScreen() {
         <TabScrollEdgeFade topEnabled={false}>
           <FlatList
             key={`${album.id}-${columns}`}
-            numColumns={columns}
-            data={songs}
-            keyExtractor={(song) => song.id}
+            ref={listRef}
+            data={discLayout.rows}
+            keyExtractor={(row) => row.key}
             contentContainerStyle={styles.list}
             alwaysBounceVertical
             contentInsetAdjustmentBehavior="never"
             automaticallyAdjustContentInsets={false}
             scrollIndicatorInsets={{ top: headerHeight }}
-            onScroll={header.onScroll}
+            onScroll={onScroll}
             scrollEventThrottle={16}
             refreshControl={
               <RefreshControl
@@ -212,6 +243,8 @@ export default function AlbumScreen() {
                       }
                     >
                       <Text
+                        musicTitle
+                        textLocale={japaneseMetadataLocale(artist)}
                         style={[
                           styles.title,
                           wide && { textAlign: 'left', marginTop: 0 },
@@ -221,6 +254,7 @@ export default function AlbumScreen() {
                         {album.title}
                       </Text>
                       <Text
+                        musicMetadata
                         style={[
                           styles.artist,
                           wide && { textAlign: 'left' },
@@ -230,6 +264,7 @@ export default function AlbumScreen() {
                         {artist}
                       </Text>
                       <Text style={[styles.count, { color: decorated ? '#E5E5EB' : colors.muted }]}>
+                        {discLayout.showDiscs ? `${discLayout.discCount}개 디스크 · ` : ''}
                         {query.data?.total ?? 0}곡
                       </Text>
                     </View>
@@ -252,11 +287,11 @@ export default function AlbumScreen() {
                       ]}
                     >
                       {starting ? (
-                        <ActivityIndicator color="white" />
+                        <ActivityIndicator color={playColor} />
                       ) : (
-                        <Ionicons name="play" size={21} color="white" />
+                        <Ionicons name="play" size={21} color={playColor} />
                       )}
-                      <Text style={styles.playText}>전체 재생</Text>
+                      <Text style={[styles.playText, { color: playColor }]}>전체 재생</Text>
                     </Pressable>
                     {query.data?.stale && (
                       <Text style={[styles.count, { color: colors.muted }]}>
@@ -275,7 +310,7 @@ export default function AlbumScreen() {
                     )}
                   </View>
                 </View>
-              ) : null
+              ) : undefined
             }
             ListEmptyComponent={
               <Text
@@ -312,7 +347,7 @@ export default function AlbumScreen() {
         pointerEvents="none"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={[styles.headerGradient, { height: headerHeight + 28 }, header.gradientStyle]}
+        style={[styles.headerGradient, { height: headerHeight + 28 }, gradientStyle]}
       >
         <LinearGradient
           colors={[colors.background, colors.background, colors.background + '00']}
@@ -343,12 +378,15 @@ const styles = StyleSheet.create({
   },
   screen: { flex: 1 },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0 },
+  stretchOrigin: { transformOrigin: 'top center' },
   headerGradient: { position: 'absolute', top: 0, left: 0, right: 0 },
   empty: { padding: 30, textAlign: 'center' },
   list: { flexGrow: 1 },
   hero: { alignItems: 'center', paddingBottom: 23, paddingHorizontal: 22 },
   actions: { alignItems: 'center', paddingHorizontal: 22, paddingTop: 15, paddingBottom: 19 },
   song: { paddingHorizontal: 22 },
+  trackRow: { flexDirection: 'row' },
+  discHeading: { paddingHorizontal: 22, paddingTop: 20, paddingBottom: 8, fontSize: 14, fontWeight: '700' },
   footer: { flexGrow: 1 },
   title: { fontSize: 26, fontWeight: '800', marginTop: 20, textAlign: 'center' },
   artist: { fontSize: 16, fontWeight: '600', marginTop: 5, textAlign: 'center' },
@@ -362,5 +400,5 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     alignSelf: 'stretch',
   },
-  playText: { color: 'white', fontSize: 15, fontWeight: '800' },
+  playText: { fontSize: 15, fontWeight: '800' },
 });

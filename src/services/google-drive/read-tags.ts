@@ -4,6 +4,7 @@ import ID3v1TagReader from 'jsmediatags/build2/ID3v1TagReader';
 import MP4TagReader from 'jsmediatags/build2/MP4TagReader';
 import FLACTagReader from 'jsmediatags/build2/FLACTagReader';
 import type { Song } from '@/types/music';
+import { fromTags } from '@/services/loudness/gain';
 
 export type ByteReader = (start: number, end: number) => Promise<Uint8Array>;
 export type MusicTags = Partial<
@@ -17,6 +18,7 @@ export type MusicTags = Partial<
     | 'trackNumber'
     | 'discNumber'
     | 'duration'
+    | 'loudness'
   >
 >;
 export type EmbeddedTags = { fields: MusicTags; picture?: { mime: string; bytes: Uint8Array } };
@@ -130,6 +132,16 @@ function value(tags: Record<string, unknown>, ...keys: string[]): unknown {
 }
 export function mapTags(tags: Record<string, unknown>): EmbeddedTags {
   const fields: MusicTags = {};
+  const loudnessTags = new Map<string, string>();
+  for (const [key, raw] of Object.entries(tags)) {
+    if (typeof raw === 'string') {
+      loudnessTags.set(key.toUpperCase(), raw);
+    }
+  }
+  const loudness = fromTags(loudnessTags);
+  if (loudness) {
+    fields.loudness = loudness;
+  }
   for (const [field, keys] of [
     ['title', ['title']],
     ['artist', ['artist']],
@@ -210,7 +222,10 @@ async function additionalFlacTags(reader: RangeReader): Promise<MusicTags> {
         const entry = string();
         const separator = entry.indexOf('=');
         const key = entry.slice(0, separator).toUpperCase();
-        if (['ALBUMARTIST', 'ALBUM_ARTIST', 'DATE', 'YEAR', 'DISCNUMBER'].includes(key)) {
+        if (
+          ['ALBUMARTIST', 'ALBUM_ARTIST', 'DATE', 'YEAR', 'DISCNUMBER'].includes(key) ||
+          /^(REPLAYGAIN_|R128_|(TRACK_|ALBUM_)?(INTEGRATED_LOUDNESS|TRUE_PEAK)$)/.test(key)
+        ) {
           values[key] = entry.slice(separator + 1);
         }
       }

@@ -106,7 +106,7 @@ async function checkFiles() {
   class File {
     constructor(...parts) { this.uri = uriOf(parts); }
     get exists() { return files.has(this.uri); } get size() { return files.get(this.uri)?.length ?? 0; }
-    open() { return { readBytes: count => new Uint8Array(files.get(this.uri).subarray(0, count)), close() {} }; }
+    open() { return { readBytesSync: count => new Uint8Array(files.get(this.uri).subarray(0, count)), close() {} }; }
     delete() { files.delete(this.uri); }
     static async downloadFileAsync(uri, target, options) {
       downloaded.push(uri); files.set(target.uri, jpeg); options.onProgress({ bytesWritten: 7, totalBytes: downloadOversize ? 9 * 1024 * 1024 : 7 });
@@ -180,7 +180,7 @@ async function checkPlayback(artwork) {
 async function checkQueries(store) {
   await store.getState().save([nextKey], image);
   const queries = load('src/features/library/queries.ts', {
-    react: { useMemo: fn => fn(), useCallback: fn => fn }, '@tanstack/react-query': { useQuery: options => options },
+    react: { useMemo: fn => fn(), useCallback: fn => fn, useEffect() {} }, '@tanstack/react-query': { useQuery: options => options, useQueryClient: () => ({}) },
     '@/stores/song-artwork': { useSongArtworkStore: selector => selector(store.getState()) }, '../artwork/rules': rules,
     '@/stores/auth': { useAuthStore: selector => selector({ mode: 'mock', session: null }) },
     '@/stores/hidden-music': { useHiddenMusicStore: selector => selector({ ready: true, profile: { presets: [] } }) },
@@ -202,7 +202,7 @@ function checkPreview() {
   const jsx = (type, props) => ({ type, props });
   const nodes = tree => Array.isArray(tree) ? tree.flatMap(nodes) : tree && typeof tree === 'object' ? [tree, ...nodes(tree.props?.children)] : [];
   const flatten = value => Object.assign({}, ...[value].flat(Infinity).filter(Boolean));
-  const palette = load('src/theme/tokens.ts', { 'react-native': {}, '@/stores/theme-preferences': {}, './mode': {} }).palette;
+  const palette = load('src/theme/tokens.shared.ts', { 'react-native': {}, '@/stores/theme-preferences': {}, './mode': {} }).palette;
   for (const mode of ['light', 'dark']) {
     const slots = []; let cursor = 0;
     const Preview = load('src/features/artwork/artwork-preview.tsx', {

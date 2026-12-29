@@ -1,10 +1,11 @@
 import * as SQLite from 'expo-sqlite';
+import { libraryCacheWrites, openLibraryCache } from '@/services/music-providers/cache';
 import type { Song } from '@/types/music';
 
-let database: Promise<SQLite.SQLiteDatabase> | null = null;
+let schemaReady: Promise<SQLite.SQLiteDatabase> | null = null;
 export async function openLocalDatabase() {
-  if (!database) {
-    database = SQLite.openDatabaseAsync('music-library.db')
+  if (!schemaReady) {
+    schemaReady = openLibraryCache()
       .then(async (db) => {
         await db.execAsync(
           'CREATE TABLE IF NOT EXISTS local_tracks (id TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)',
@@ -12,20 +13,22 @@ export async function openLocalDatabase() {
         return db;
       })
       .catch((error: unknown) => {
-        database = null;
+        schemaReady = null;
         throw error;
       });
   }
 
-  return database;
+  return schemaReady;
 }
 export async function saveLocalSong(song: Song) {
   const db = await openLocalDatabase();
   const serializedSong = JSON.stringify(song);
 
-  await db.runAsync(
-    'INSERT OR REPLACE INTO local_tracks (id, value) VALUES (?, ?)',
-    song.id,
-    serializedSong,
+  await libraryCacheWrites.run(() =>
+    db.runAsync(
+      'INSERT OR REPLACE INTO local_tracks (id, value) VALUES (?, ?)',
+      song.id,
+      serializedSong,
+    ),
   );
 }

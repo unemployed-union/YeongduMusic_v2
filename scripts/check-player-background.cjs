@@ -35,6 +35,7 @@ const { usePlayerBackgroundStore: store } = load('src/stores/player-background.t
   if (name === './display-preferences') return { useDisplayPreferences: display };
   if (name === 'zustand') return require(path.join(root, 'node_modules/zustand'));
   if (name === 'expo') return { requireOptionalNativeModule: () => available ? native : null };
+  if (name === '@/services/artwork/source') return { resolveArtworkUri: async (uri) => uri };
   if (name === '@/features/playback/artwork-colors') return palette;
   throw new Error('Unexpected runtime dependency ' + name);
 });

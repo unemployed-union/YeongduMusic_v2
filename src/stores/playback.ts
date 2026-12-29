@@ -16,6 +16,7 @@ type PlaybackState = {
   duration: number;
   lossless: boolean;
   shuffle: boolean;
+  albumQueue: boolean;
   repeat: RepeatMode;
   playbackRate: number;
   setPlaybackRate: (playbackRate: number) => void;
@@ -47,6 +48,7 @@ export const usePlaybackStore = create<PlaybackState>((set) => ({
   duration: 0,
   lossless: false,
   shuffle: false,
+  albumQueue: false,
   repeat: 'off',
   error: null,
   sleepTimer: null,
@@ -68,7 +70,7 @@ export const usePlaybackStore = create<PlaybackState>((set) => ({
       error: null,
       sectionRepeat: null,
     }),
-  enqueue: (song) => set((state) => ({ queue: [...state.queue, song] })),
+  enqueue: (song) => set((state) => ({ queue: [...state.queue, song], albumQueue: false })),
   setStatus: (status) => set(status),
   toggleShuffle: () => set((state) => ({ shuffle: !state.shuffle })),
   cycleRepeat: () =>
@@ -87,6 +89,7 @@ export const usePlaybackStore = create<PlaybackState>((set) => ({
     }),
   clear: () =>
     set({
+      albumQueue: false,
       queue: [],
       index: -1,
       playing: false,

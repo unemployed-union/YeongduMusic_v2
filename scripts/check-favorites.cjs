@@ -125,12 +125,17 @@ async function checkUI() {
   const calls = [], alerts = [], h = hooks(), colors = { text: '#fff', muted: '#888', tint: '#f58' };
   const ui = { react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     '@/theme/liquid-glass': { useLiquidGlass: () => ({ supported: false, enabled: false }) },
-    'react-native': { View: 'View', Pressable: 'Button', FlatList: 'List', RefreshControl: 'Refresh', ActivityIndicator: 'Spinner', Alert: { alert: (...args) => alerts.push(args) }, StyleSheet: { create: value => value } },
+    'react-native': { Platform: { OS: 'android' }, useWindowDimensions: () => ({ width: 400, height: 800, fontScale: 1 }), View: 'View', Pressable: 'Button', FlatList: 'List', RefreshControl: 'Refresh', ActivityIndicator: 'Spinner', Alert: { alert: (...args) => alerts.push(args) }, StyleSheet: { create: value => value } },
     '@expo/vector-icons/Ionicons': 'Icon', '@/components/text': { Text: 'Text' }, '@/theme/tokens': { useColors: () => colors },
+    '@/theme/typography': { japaneseMetadataLocale: () => undefined },
     '@/stores/favorites': { useFavoritesStore }, '@/stores/auth': { useAuthStore: select => select({ mode: 'mock', session: null }) },
     '@/stores/favorite-display-preferences': { useFavoriteDisplayPreferences },
     '@/services/haptics': { playHaptic: kind => calls.push(kind) }, '@/features/favorites/rules': rules, '@/features/hidden-music/rules': privacy };
-  const Button = load('src/components/favorite-button.tsx', ui).FavoriteButton, render = () => h.render(() => Button({ song: nas }));
+  const Button = load('src/components/favorite-button.tsx', ui).FavoriteButton;
+  const render = () => h.render(() => {
+    const node = Button({ song: nas });
+    return node && typeof node.type === 'function' ? node.type(node.props) : node;
+  });
   for (let mask = 0; mask < 16; mask++) {
     const preferences = { enabled: !!(mask & 1), songs: !!(mask & 2), player: !!(mask & 4), album: !!(mask & 8) };
     d.store.setState({ preferences });
@@ -143,6 +148,7 @@ async function checkUI() {
   d.store.setState({ ready: true, loadError: true }); assert.equal(render(), null, 'Unreadable display settings cannot reveal a saved-off button');
   d.store.setState({ ready: true, loadError: false, preferences: { ...displayRules.DEFAULT_FAVORITE_DISPLAY } });
   const Settings = load('src/features/favorites/favorite-display-settings.tsx', { ...ui,
+    './display-options': load('src/features/favorites/display-options.ts', {}),
     '@/components/animated-switch': { AnimatedSwitch: 'Switch' }, '@/features/settings/settings-menu-layout': { useSettingsMenuIconStyle: () => ({}), settingsMenuStyles: { row: {}, icon: {} } },
   }).FavoriteDisplaySettings;
   const switches = () => nodes(Settings()).filter(node => node.type === 'Switch');
@@ -181,8 +187,9 @@ async function checkUI() {
   const renderScreen = props => screenHooks.render(() => { const page = Screen(props); assert.equal(page.type, LibraryPage, 'Favorites use the same list page as the other library tabs'); return page.type(page.props); });
   let screen = renderScreen(), list = nodes(screen).find(node => node.type === 'List');
   assert.equal(sourceOverride, 'all'); assert.equal(list.props.data.length, 2);
-  assert.equal(list.props.contentContainerStyle.paddingTop, 12, 'Favorites rows start at the same inset as the other tabs');
-  assert.equal(list.props.contentContainerStyle.paddingHorizontal, 22);
+  const container = Object.assign({}, ...[list.props.contentContainerStyle].flat());
+  assert.equal(container.paddingTop, 12, 'Favorites rows start at the same inset as the other tabs');
+  assert.equal(container.paddingHorizontal, 22);
   assert(!nodes(list.props.ListHeaderComponent).some(node => node.props?.accessibilityRole === 'header' || node.props?.accessibilityLabel === '좋아요한 곡 전체 재생'), 'The independent-page hero is removed from the embedded tab');
   assert.notEqual(list.props.keyExtractor(local), list.props.keyExtractor({ ...nas, id: local.id }), 'Source/account identities remain distinct in the shared list');
   list.props.renderItem({ item: list.props.data[1], index: 1 }).props.onPress(); assert.deepEqual(queue, { songs: list.props.data, index: 1 });

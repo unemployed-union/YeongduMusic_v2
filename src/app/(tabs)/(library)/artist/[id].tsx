@@ -15,6 +15,7 @@ import { AsyncState } from '@/components/async-state';
 import { SongRow } from '@/components/song-row';
 import { useArtistSongs } from '@/features/library/queries';
 import { playAndOpenPlayer } from '@/features/playback/play-and-open-player';
+import { foregroundColor } from '@/theme/appearance';
 import { useColors } from '@/theme/tokens';
 import { useCallback, useEffect } from 'react';
 import type { Song } from '@/types/music';
@@ -28,14 +29,24 @@ export default function ArtistScreen() {
   const params = useLocalSearchParams<{ id: string; name?: string }>();
   const artist = { id: params.id, name: params.name ?? params.id };
   const colors = useColors();
+  const playColor = foregroundColor(colors.tint);
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const grid = libraryGrid(
     workspaceLayout(window.width, window.height, window.fontScale).contentWidth,
     false,
   );
-  const detail = useLibraryDetailPreferences();
-  const loadDetail = detail.load;
+  const detailReady = useLibraryDetailPreferences((state) => state.ready);
+  const detailLoadError = useLibraryDetailPreferences((state) => state.loadError);
+  const artistPhotosEnabled = useLibraryDetailPreferences(
+    (state) => state.preferences.artistPhotos,
+  );
+  const loadDetail = useLibraryDetailPreferences((state) => state.load);
+  const detail = {
+    ready: detailReady,
+    loadError: detailLoadError,
+    preferences: { artistPhotos: artistPhotosEnabled },
+  };
   useEffect(() => {
     void loadDetail();
   }, [loadDetail]);
@@ -84,7 +95,9 @@ export default function ArtistScreen() {
                     name={artist.name}
                     enabled={detail.ready && !detail.loadError && detail.preferences.artistPhotos}
                   />
-                  <Text style={[styles.title, { color: colors.text }]}>{artist.name}</Text>
+                  <Text musicMetadata style={[styles.title, { color: colors.text }]}>
+                    {artist.name}
+                  </Text>
                   <Text style={[styles.count, { color: colors.muted }]}>
                     {query.data?.total ?? 0}곡
                   </Text>
@@ -109,8 +122,8 @@ export default function ArtistScreen() {
                       },
                     ]}
                   >
-                    <Ionicons name="play" size={21} color="white" />
-                    <Text style={styles.playText}>전체 재생</Text>
+                    <Ionicons name="play" size={21} color={playColor} />
+                    <Text style={[styles.playText, { color: playColor }]}>전체 재생</Text>
                   </Pressable>
                   {query.isRefetchError && (
                     <Pressable accessibilityRole="button" onPress={refresh} style={styles.error}>
@@ -119,7 +132,7 @@ export default function ArtistScreen() {
                     </Pressable>
                   )}
                 </View>
-              ) : null
+              ) : undefined
             }
             ListEmptyComponent={
               <Text style={[styles.empty, { color: colors.muted }]}>
@@ -154,7 +167,7 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     marginTop: 23,
   },
-  playText: { color: 'white', fontSize: 15, fontWeight: '800' },
+  playText: { fontSize: 15, fontWeight: '800' },
   error: { alignSelf: 'stretch', marginTop: 16, gap: 6 },
   empty: { paddingVertical: 30, textAlign: 'center' },
 });

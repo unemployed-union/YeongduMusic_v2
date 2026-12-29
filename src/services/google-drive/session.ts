@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
+import { deleteSecureValue, writeSecureValueWithRollback } from '@/services/preferences/secure-slot';
 import { googleSignIn } from '@/services/google-drive/auth';
 import { DRIVE_SCOPE } from '@/services/google-drive/config';
 import { hasDriveFileGrant } from '@/services/google-drive/scopes';
@@ -33,14 +34,9 @@ export function createDriveSession({
     savedAt: number;
   } | null = null;
   function saveAuth(generation: number, value: string) {
-    return step(generation, '인증 정보 저장', async () => {
-      await SecureStore.setItemAsync(KEY, value);
-      // A write can complete after timeout/cancel. Cleanup stays inside the
-      // barrier so it cannot delete credentials written by a newer connection.
-      if (!current(generation)) {
-        await SecureStore.deleteItemAsync(KEY);
-      }
-    });
+    return step(generation, '인증 정보 저장', () =>
+      writeSecureValueWithRollback(KEY, value, () => current(generation)),
+    );
   }
 
   return {
@@ -87,7 +83,9 @@ export function createDriveSession({
         google.hasPlayServices({ showPlayServicesUpdateDialog: true }),
       );
       await step(generation, '이전 로그인 정리', () => google.signOut());
-      await step(generation, '기기 연결 정보 정리', () => SecureStore.deleteItemAsync(KEY));
+      await step(generation, '기기 연결 정보 정리', () =>
+        deleteSecureValue(KEY, () => current(generation)),
+      );
       if (!current(generation)) {
         return;
       }
@@ -142,7 +140,9 @@ export function createDriveSession({
       }
       let storageFailed = false;
       try {
-        await step(generation, '기기 인증 정보 삭제', () => SecureStore.deleteItemAsync(KEY));
+        await step(generation, '기기 인증 정보 삭제', () =>
+          deleteSecureValue(KEY, () => current(generation)),
+        );
       } catch {
         storageFailed = true;
       }

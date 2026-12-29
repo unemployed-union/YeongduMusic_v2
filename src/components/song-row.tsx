@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/text';
+import { japaneseMetadataLocale } from '@/theme/typography';
 import { useState } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Artwork } from './artwork';
@@ -23,21 +24,24 @@ export function SongRow({
   favoriteLocation?: Exclude<FavoriteButtonLocation, 'player'>;
 }) {
   const colors = useColors();
+  const ios = Platform.OS === 'ios';
+  const { fontScale } = useWindowDimensions();
+  const largeText = ios && fontScale >= 1.3;
   const [menuAnchor, setMenuAnchor] = useState<ActionMenuAnchor | null>(null);
   const [pressed, setPressed] = useState(false);
   const selected = menuAnchor !== null;
-  let rowBackgroundColor: string;
+  const locale = japaneseMetadataLocale(song.artist, song.albumArtist, song.album);
+  let rowBackgroundColor = 'transparent';
   if (selected) {
     rowBackgroundColor = colors.rowSelected;
   } else if (pressed) {
     rowBackgroundColor = colors.rowPressed;
-  } else {
-    rowBackgroundColor = 'transparent';
   }
   return (
     <View
       style={[
         styles.row,
+        ios && { borderRadius: 0, minHeight: 64, paddingVertical: 8 },
         {
           borderBottomColor: colors.separator,
           backgroundColor: rowBackgroundColor,
@@ -70,10 +74,26 @@ export function SongRow({
           <Text style={[styles.index, { color: colors.muted }]}>{index + 1}</Text>
         )}
         <View style={styles.text}>
-          <Text numberOfLines={1} style={[styles.title, { color: colors.text }]}>
+          <Text
+            variant="body"
+            textLocale={locale}
+            musicTitle
+            numberOfLines={largeText ? 2 : 1}
+            style={[
+              styles.title,
+              ios && { fontSize: 17, fontWeight: '400' },
+              { color: colors.text },
+            ]}
+          >
             {song.title}
           </Text>
-          <Text numberOfLines={1} style={[styles.subtitle, { color: colors.muted }]}>
+          <Text
+            variant="footnote"
+            musicMetadata
+            textLocale={locale}
+            numberOfLines={largeText ? 2 : 1}
+            style={[styles.subtitle, { color: colors.muted }]}
+          >
             {song.artist} · {song.album}
           </Text>
         </View>
@@ -94,10 +114,7 @@ export function SongRow({
         <SongProperties
           song={song}
           anchor={menuAnchor}
-          onClose={() => {
-            setMenuAnchor(null);
-            setPressed(false);
-          }}
+          onClose={() => setMenuAnchor(null)}
         />
       )}
     </View>

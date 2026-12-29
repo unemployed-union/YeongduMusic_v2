@@ -36,7 +36,7 @@ assert.equal(layout.libraryGrid(1024, false).columns, 2);
 // geometry must not construct another playback engine or replace the queue.
 const source = fs.readFileSync(path.join(__dirname, '../src/features/playback/player-screen.tsx'), 'utf8');
 const ast = ts.createSourceFile('player.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const modules = {};
+const modules = { '@/theme/typography': { japaneseMetadataLocale: () => undefined } };
 for (const statement of ast.statements) if (ts.isImportDeclaration(statement) && statement.importClause) {
   const clause = statement.importClause, leaf = { __esModule: true };
   if (clause.name) leaf.default = clause.name.text;
@@ -50,7 +50,7 @@ const state = { queue, index: 0, playing: true, buffering: false, error: null, s
 const seekRequests = [];
 let playOnSeek = false;
 Object.assign(modules, {
-  react: { useRef: initial => activeSlots[cursor++] ??= { current: initial }, useCallback: fn => fn, useState: initial => {
+  react: { useRef: initial => activeSlots[cursor++] ??= { current: initial }, useCallback: fn => fn, useMemo: fn => fn(), useState: initial => {
     const index = cursor++; if (!(index in activeSlots)) activeSlots[index] = initial;
     const owner = activeSlots;
     return [owner[index], value => { owner[index] = typeof value === 'function' ? value(owner[index]) : value; }];
@@ -115,6 +115,19 @@ const bottom = tree => nodes(tree).find(node => node.props?.ref && node.props.on
 assert.equal(flatten(bottom(tree).props.style).paddingBottom, 90, 'Android retains its original vertical layout');
 platform = 'ios'; tree = render();
 assert.equal(flatten(bottom(tree).props.style).paddingBottom, 56, 'iOS lifts the controls below the artwork another 12pt while retaining the compact layout override');
+const originalDimensions = dimensions;
+dimensions = { width: 390, height: 900, fontScale: 1.4 };
+tree = render();
+assert(nodes(tree).some(node => node.type === 'ScrollView'), 'iOS large text can scroll art and controls even in a tall phone window');
+assert.equal(nodes(tree).filter(node => node.type === 'FavoriteButton').length, 1, 'Large text does not duplicate playback controls');
+assert(!nodes(tree).some(node => node.type === 'MarqueeText'), 'Large song titles use static multiline text');
+assert.equal(state.queue, queue, 'Changing text size preserves the active queue');
+platform = 'android';
+tree = render();
+assert(!nodes(tree).some(node => node.type === 'ScrollView'), 'Android retains its original tall-window layout');
+platform = 'ios';
+dimensions = originalDimensions;
+tree = render();
 const progress = nodes(tree).find(node => typeof node.type === 'function' && node.type.name === 'PlayerProgress');
 const progressSlots = [];
 const progressView = (active = true) => {

@@ -1,8 +1,17 @@
+export type CloudRequestErrorKind =
+  | 'cancelled'
+  | 'timeout'
+  | 'network'
+  | 'http'
+  | 'auth'
+  | 'response';
+
 /** A deadline covers credential acquisition, headers, body and synchronous parsing. */
 export class CloudRequestError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    readonly kind?: CloudRequestErrorKind,
   ) {
     super(message);
     this.name = 'CloudRequestError';
@@ -50,6 +59,8 @@ export async function cloudRequest<T>(
       }
       return result;
     })();
+    // Attach a rejection handler so a losing work promise never triggers an unhandled rejection.
+    completed.catch(() => {});
 
     return await Promise.race([aborted, completed]);
   } catch (cause) {

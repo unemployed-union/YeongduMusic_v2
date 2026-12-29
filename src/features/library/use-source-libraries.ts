@@ -1,38 +1,92 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import {
+  musicProviders,
+  providerSnapshots,
+  subscribeProviders,
+} from '@/services/music-providers/registry';
 import { useLocalMusicStore } from '@/stores/local-music';
-import { useGoogleDriveStore } from '@/stores/google-drive';
-import { useDriveDocumentsStore } from '@/stores/drive-documents';
-import { useS3Store } from '@/stores/s3';
-import { useMyboxStore } from '@/stores/mybox';
+import { createSourceLibrarySelection } from './source-library-selection';
+import type { MusicSourceFilter } from '@/types/music';
+import { acquireProviderLibraries } from '@/services/music-providers/library-tasks';
 
-export function useSourceLibraries() {
+const selectionTokens = new WeakMap<object, string>();
+
+function selectionToken(value: unknown): string {
+  if (value === null || value === undefined) {
+    return '';
+  }
+  if (typeof value !== 'object') {
+    return String(value);
+  }
+  const cached = selectionTokens.get(value);
+  if (cached !== undefined) {
+    return cached;
+  }
+  let token: string;
+  if (Array.isArray(value)) {
+    const parts = new Array<string>(value.length);
+    for (let i = 0; i < value.length; i++) {
+      const entry = value[i];
+      if (entry && typeof entry === 'object' && 'id' in entry && typeof entry.id === 'string') {
+        parts[i] = entry.id;
+      } else {
+        parts[i] = String(entry ?? '');
+      }
+    }
+    token = parts.join('\u001f');
+  } else {
+    token = JSON.stringify(value);
+  }
+  selectionTokens.set(value, token);
+  return token;
+}
+
+export function useProviderStates() {
+  return useSyncExternalStore(subscribeProviders, providerSnapshots, providerSnapshots);
+}
+
+export function useSourceLibraries(enabled = true, sourceOverride?: MusicSourceFilter) {
   const preferredSource = useLocalMusicStore((state) => state.source);
-  const local = useLocalMusicStore((state) => state.songs);
-  const localReady = useLocalMusicStore((state) => state.ready);
-  const apiSongs = useGoogleDriveStore((state) => state.songs);
-  const documents = useDriveDocumentsStore((state) => state.songs);
-  const documentsReady = useDriveDocumentsStore((state) => state.ready);
-  const documentError = useDriveDocumentsStore((state) => state.error);
-  const drive = useMemo(() => [...apiSongs, ...documents], [apiSongs, documents]);
-  const driveLoading = useGoogleDriveStore((state) => state.loading);
-  const driveError = useGoogleDriveStore((state) => state.error);
-  const s3 = useS3Store((state) => state.songs);
-  const s3Loading = useS3Store((state) => state.loading);
-  const s3Error = useS3Store((state) => state.error);
-  const mybox = useMyboxStore((state) => state.songs);
-  const myboxLoading = useMyboxStore((state) => state.loading || state.busy);
-  const myboxError = useMyboxStore((state) => state.error);
-  const libraries = useMemo(() => ({ local, drive, s3, mybox }), [local, drive, s3, mybox]);
+  const states = useProviderStates();
+  const source = sourceOverride ?? preferredSource;
+  const connectionKey = states
+    .map(
+      (state) =>
+        `${state.ready ? 1 : 0}:${state.connected ? 1 : 0}:${state.scope}:${state.generation}:${selectionToken(state.selection)}`,
+    )
+    .join('\u001e');
+  const accountKey = states
+    .filter((_, index) => source === 'all' || source === musicProviders[index].id)
+    .map(
+      (state, index) =>
+        `${index}:${state.ready ? 1 : 0}:${state.connected ? 1 : 0}:${state.scope}:${state.generation}:${selectionToken(state.selection)}`,
+    )
+    .join('\u001e');
+  useEffect(() => {
+    if (enabled) {
+      return acquireProviderLibraries(source);
+    }
+  }, [enabled, source, connectionKey]);
+  const selectLibraries = useMemo(() => createSourceLibrarySelection(musicProviders), []);
+  const libraries = selectLibraries(states, source);
+  const selected = states.filter(
+    (state, index) =>
+      musicProviders[index].catalog === 'stored' &&
+      (source === 'all' || source === musicProviders[index].id),
+  );
   return {
     preferredSource,
+    accountKey,
     libraries,
-    ready: localReady && documentsReady,
-    driveLoading,
-    driveError,
-    documentError,
-    s3Loading,
-    s3Error,
-    myboxLoading,
-    myboxError,
+    ready: states.some(
+      (state, index) => (source === 'all' || source === musicProviders[index].id) && state.ready,
+    ),
+    error: selected
+      .map((state) => state.error)
+      .filter(Boolean)
+      .join('\n'),
+    loading: selected.some((state) => state.loading),
+    stale: selected.some((state) => state.connected && state.stale),
+    pending: selected.some((state) => state.connected && state.loading && !state.songs.length),
   };
 }

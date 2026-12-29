@@ -327,6 +327,10 @@ exports.cloudFixtures = (globals = {}, dependencies = {}) => {
     './sleep-timer': read('src/services/playback/sleep-timer.ts', globals),
     './section-repeat': read('src/services/playback/section-repeat.ts', globals),
     './playback-rate': read('src/services/playback/playback-rate.ts', globals),
+    '@/services/loudness/runtime': {
+      normalization: { open: () => 1, close() {}, start() {}, refresh() {} },
+    },
+    '@/services/loudness/gain': read('src/services/loudness/gain.ts', globals),
     './lossless': read('src/services/playback/lossless.ts', globals),
     ...('expo-file-system/legacy' in dependencies
       ? { './file-copy': read('src/services/local-music/file-copy.ts', globals, dependencies) }
@@ -349,7 +353,41 @@ exports.cloudFixtures = (globals = {}, dependencies = {}) => {
     './mybox': { useMyboxStore },
   };
   const boundaries = { ...modules, ...dependencies };
+  boundaries['react-native'] = { ...boundaries['react-native'], Platform: boundaries['react-native']?.Platform ?? { OS: 'web' } };
+  boundaries['expo-sqlite'] ??= {};
+  boundaries.react = {
+    ...boundaries.react,
+    useSyncExternalStore:
+      boundaries.react?.useSyncExternalStore ?? ((subscribe, snapshot) => snapshot()),
+    useEffect: boundaries.react?.useEffect ?? (() => {}),
+  };
+  const providerModules = require('./test-provider-fixtures.cjs').providerFixtures(
+    boundaries,
+    globals,
+  );
+  Object.assign(modules, providerModules);
+  Object.assign(boundaries, providerModules);
+  modules['@/features/playlists/server-playlists'] = { ServerPlaylists: 'ServerPlaylists' };
+  modules['@/services/artwork/source'] = providerModules['@/services/artwork/source'];
+  modules['./source'] = providerModules['./source'];
+  const localState = { ready: true, songs: [], allSongs: [], source: 'all', load: async () => {} };
+  modules['@/stores/local-music'] = dependencies['@/stores/local-music'] ?? {
+    useLocalMusicStore: Object.assign((select) => (select ? select(localState) : localState), {
+      getState: () => localState,
+      subscribe: () => () => {},
+    }),
+  };
+  boundaries['@/stores/local-music'] ??= modules['@/stores/local-music'];
+  modules['@/stores/jellyfin'] = dependencies['@/stores/jellyfin'] ?? {
+    useJellyfinStore: Object.assign((select) => (select ? select(state) : state), {
+      getState: () => state,
+      subscribe: () => () => {},
+    }),
+  };
   const sourceCache = new Map();
+  modules['@/services/music-providers/library-policy'] = read('src/services/music-providers/library-policy.ts', globals);
+  modules['./use-library-activity'] = { useLibraryActivity: (enabled = true) => enabled };
+  modules['@/features/library/use-library-activity'] = modules['./use-library-activity'];
   function lazySource(file) {
     let loaded;
     return new Proxy({}, {
@@ -360,17 +398,29 @@ exports.cloudFixtures = (globals = {}, dependencies = {}) => {
     });
   }
   for (const [name, file] of Object.entries({
-    './source': 'src/services/playback/source.ts',
     '@/features/startup/use-app-bootstrap': 'src/features/startup/use-app-bootstrap.ts',
     '@/features/startup/use-playback-recovery': 'src/features/startup/use-playback-recovery.ts',
     './refresh-source-libraries': 'src/features/library/refresh-source-libraries.ts',
     './song-library': 'src/features/library/song-library.ts',
     './use-source-libraries': 'src/features/library/use-source-libraries.ts',
+    './source-library-selection': 'src/features/library/source-library-selection.ts',
+    './load-progress': 'src/features/library/load-progress.ts',
+    './nas-library-cache': 'src/features/library/nas-library-cache.ts',
+    './refresh-music-library': 'src/features/library/refresh-music-library.ts',
+    '@/services/music-providers/library-tasks': 'src/services/music-providers/library-tasks.ts',
+    '@/services/music-providers/stored-library-task': 'src/services/music-providers/stored-library-task.ts',
+    '@/services/music-providers/nas-library-task': 'src/services/music-providers/nas-library-task.ts',
+    '@/services/google-drive/changes': 'src/services/google-drive/changes.ts',
+    '@/services/synology/discovery-cache': 'src/services/synology/discovery-cache.ts',
+    '@/features/library/use-source-libraries': 'src/features/library/use-source-libraries.ts',
     '@/services/metadata/written-song': 'src/services/metadata/written-song.ts',
     './written-song': 'src/services/metadata/written-song.ts',
     './database': 'src/services/local-music/database.ts',
     './files': 'src/services/local-music/files.ts',
     './metadata-recovery': 'src/services/local-music/metadata-recovery.ts',
+    '@/services/async/serial-queue': 'src/services/async/serial-queue.ts',
+    '@/services/preferences/secure-slot': 'src/services/preferences/secure-slot.ts',
+    '@/services/music-providers/cache': 'src/services/music-providers/cache.ts',
   })) modules[name] = lazySource(file);
   return modules;
 };

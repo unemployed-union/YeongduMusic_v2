@@ -1,11 +1,13 @@
 import { StyleSheet, View } from 'react-native';
 import { Text } from '@/components/text';
 import { usePlaybackStore } from '@/stores/playback';
+import { useStreamingPreferences } from '@/stores/streaming-preferences';
 
 export function LosslessBadge({ color }: { color: string }) {
   const lossless = usePlaybackStore((state) => state.lossless);
   const unavailable = usePlaybackStore((state) => !!state.error || state.buffering);
-  const visible = lossless && !unavailable;
+  const originalQuality = useStreamingPreferences((state) => state.quality === 'original');
+  const visible = originalQuality && lossless && !unavailable;
   // Keep the same text metrics and space through track changes and buffering.
   return (
     <View
@@ -30,7 +32,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    marginTop: 7,
+    marginTop: 4,
     backgroundColor: '#FFFFFF0A',
   },
   label: { fontSize: 10, lineHeight: 14, fontWeight: '700', letterSpacing: 0.2 },

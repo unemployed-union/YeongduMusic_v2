@@ -1,97 +1,50 @@
-import { useState } from 'react';
-import { ActivityIndicator, Alert, Keyboard, Pressable, StyleSheet, View } from 'react-native';
-import { TextInput } from '@/components/text-input';
 import { Text } from '@/components/text';
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
-import { discover, normalizeAddress } from '@/services/synology/api';
-import { clearLibraryCache } from '@/services/synology/cache';
-import { stopNasPlayback } from '@/services/playback/controller';
-import { useAuthStore } from '@/stores/auth';
+import { TextInput } from '@/components/text-input';
 import { useColors } from '@/theme/tokens';
+import { foregroundColor } from '@/theme/appearance';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { ActivityIndicator, Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { useSynologySettings } from './use-synology-settings';
 
 export function SynologySettings() {
   const colors = useColors();
-  const mode = useAuthStore((state) => state.mode);
-  const session = useAuthStore((state) => state.session);
-  const disconnect = useAuthStore((state) => state.disconnect);
-  const [address, setAddress] = useState(session?.baseUrl ?? '');
-  const [allowHttp, setAllowHttp] = useState(session?.baseUrl.startsWith('http://') ?? false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [testResult, setTestResult] = useState<string | null>(null);
-  const isHttp = address.trim().toLowerCase().startsWith('http://');
-  const validInput = !!address.trim() && (!isHttp || allowHttp);
-
-  const testAddress = async (): Promise<string | null> => {
-    setBusy(true);
-    setError(null);
-    setTestResult(null);
-    try {
-      const normalized = normalizeAddress(address, allowHttp);
-      const apis = await discover(normalized);
-      setTestResult(
-        `연결 확인 완료 · Audio Station API ${Object.keys(apis).filter((name) => name.startsWith('SYNO.AudioStation.')).length}개 발견`,
-      );
-      return normalized;
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'NAS 연결을 확인할 수 없습니다.');
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const changeAddress = async () => {
-    const normalized = await testAddress();
-    if (!normalized) {
-      return;
-    }
-    if (normalized === session?.baseUrl) {
-      Keyboard.dismiss();
-      return;
-    }
-    setBusy(true);
-    try {
-      stopNasPlayback();
-      await disconnect(normalized);
-      await clearLibraryCache();
-      router.replace('/connect');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '접속 주소를 변경하지 못했습니다.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const leave = () =>
-    Alert.alert(
-      mode === 'mock' ? '데모 종료' : 'NAS 연결 해제',
-      'NAS 재생과 연결을 종료하고 연결 화면으로 돌아갑니다. 이 기기·Google Drive 연결은 유지합니다.',
-      [
-        { text: '취소', style: 'cancel' },
-        {
-          text: '계속',
-          onPress: () => {
-            void (async () => {
-              setBusy(true);
-              setError(null);
-              try {
-                stopNasPlayback();
-                await disconnect();
-                await clearLibraryCache();
-                router.replace('/connect');
-              } catch (cause) {
-                setError(cause instanceof Error ? cause.message : '연결을 해제하지 못했습니다.');
-              } finally {
-                setBusy(false);
-              }
-            })();
-          },
-        },
-      ],
+  const {
+    mode,
+    session,
+    address,
+    setAddress,
+    allowHttp,
+    setAllowHttp,
+    busy,
+    error,
+    testResult,
+    setTestResult,
+    isHttp,
+    validInput,
+    testAddress,
+    changeAddress,
+    leave,
+    openLogin,
+  } = useSynologySettings();
+  const primaryTextColor = foregroundColor(colors.tint);
+  if (mode === 'setup') {
+    return (
+      <>
+        <Text style={[styles.section, { color: colors.muted, marginTop: 0 }]}>NAS 연결</Text>
+        <Text style={[styles.note, { color: colors.muted, marginBottom: 16 }]}>
+          Synology Audio Station에 로그인하면 보관함·스트리밍·가사·원본 파일 편집을 함께 사용할 수
+          있습니다.
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={openLogin}
+          style={[styles.changeButton, { backgroundColor: colors.tint }]}
+        >
+          <Text style={[styles.changeText, { color: primaryTextColor }]}>NAS 로그인</Text>
+        </Pressable>
+      </>
     );
-
+  }
   return (
     <>
       <Text style={[styles.section, { color: colors.muted, marginTop: 0 }]}>연결</Text>
@@ -99,7 +52,7 @@ export function SynologySettings() {
         style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.separator }]}
       >
         <View style={[styles.icon, { backgroundColor: colors.tint }]}>
-          <Ionicons name="server-outline" size={23} color="white" />
+          <Ionicons name="server-outline" size={23} color={primaryTextColor} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.name, { color: colors.text }]}>
@@ -170,7 +123,12 @@ export function SynologySettings() {
         {busy ? (
           <ActivityIndicator color={colors.muted} />
         ) : (
-          <Text style={[styles.changeText, !validInput && { color: colors.muted }]}>
+          <Text
+            style={[
+              styles.changeText,
+              { color: validInput ? primaryTextColor : colors.muted },
+            ]}
+          >
             주소 변경 후 다시 로그인
           </Text>
         )}

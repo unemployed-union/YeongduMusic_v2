@@ -2,6 +2,8 @@ import { TabScrollEdgeFade } from '@/components/tab-scroll-edge-fade';
 import { memo, useCallback, useMemo, useState } from 'react';
 import {
   FlatList,
+  Platform,
+  useWindowDimensions,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -18,6 +20,7 @@ import { ListLoading } from '@/components/list-loading';
 import { SongRow } from '@/components/song-row';
 import { playAndOpenPlayer } from '@/features/playback/play-and-open-player';
 import { useColors } from '@/theme/tokens';
+import { japaneseMetadataLocale } from '@/theme/typography';
 import type { Album, Artist, Page, Song } from '@/types/music';
 import type { LibraryResult } from './library-result';
 import { sortLibraryItems, type LibrarySortOrder } from './sort-library';
@@ -39,6 +42,7 @@ interface Props
   sortOrder: LibrarySortOrder;
   width?: number;
   spacious?: boolean;
+  contentInset?: number;
   refreshing: boolean;
   onRefresh: () => Promise<void>;
   onListScroll?: (tab: LibraryTab, event: NativeSyntheticEvent<NativeScrollEvent>) => void;
@@ -61,9 +65,17 @@ export const LibraryPage = memo(function LibraryPage({
   active = true,
   keyExtractor,
   spacious = false,
+  contentInset = 22,
 }: Props) {
   const colors = useColors();
   const glass = useLiquidGlass();
+  const ios = Platform.OS === 'ios';
+  const { fontScale } = useWindowDimensions();
+  const largeText = ios && fontScale >= 1.3;
+  let albumRadius = glass.supported ? 18 : 11;
+  if (ios) {
+    albumRadius = 8;
+  }
   const [selectedAlbum, setSelectedAlbum] = useState<{
     album: Album;
     anchor: ActionMenuAnchor;
@@ -71,7 +83,7 @@ export const LibraryPage = memo(function LibraryPage({
   const [playError, setPlayError] = useState<string | null>(null);
   const sourceItems = data?.items ?? EMPTY_ITEMS;
   const items = useMemo(() => sortLibraryItems(sourceItems, sortOrder), [sourceItems, sortOrder]);
-  const grid = libraryGrid(width ?? 0, tab === 'albums', spacious);
+  const grid = libraryGrid(width ?? 0, tab === 'albums', spacious, contentInset);
   const cardWidth = grid.itemWidth;
   const play = useCallback(
     async (index: number) => {
@@ -121,9 +133,11 @@ export const LibraryPage = memo(function LibraryPage({
             }
             style={[styles.album, spacious && styles.spaciousAlbum, { width: cardWidth }]}
           >
-            <Artwork item={album} size={cardWidth} radius={glass.supported ? 18 : 11} />
+            <Artwork item={album} size={cardWidth} radius={albumRadius} />
             <Text
-              numberOfLines={1}
+              musicTitle
+              textLocale={japaneseMetadataLocale(album.artist)}
+              numberOfLines={largeText ? 2 : 1}
               style={[
                 styles.albumTitle,
                 spacious && styles.spaciousAlbumTitle,
@@ -132,7 +146,11 @@ export const LibraryPage = memo(function LibraryPage({
             >
               {album.title}
             </Text>
-            <Text numberOfLines={1} style={[styles.albumArtist, { color: colors.muted }]}>
+            <Text
+              musicMetadata
+              numberOfLines={largeText ? 2 : 1}
+              style={[styles.albumArtist, { color: colors.muted }]}
+            >
               {album.artist}
             </Text>
           </Pressable>
@@ -159,12 +177,18 @@ export const LibraryPage = memo(function LibraryPage({
             { borderBottomColor: colors.separator },
             grid.columns > 1 && { width: cardWidth },
             spacious && styles.spaciousArtist,
+            ios && { height: undefined, minHeight: spacious ? 82 : 70, paddingVertical: 10 },
           ]}
         >
           <View style={[styles.artistIcon, { backgroundColor: colors.surface }]}>
             <Ionicons name="person" size={22} color={colors.tint} />
           </View>
-          <Text numberOfLines={1} style={[styles.artistName, { color: colors.text }]}>
+          <Text
+            variant="body"
+            musicMetadata
+            numberOfLines={largeText ? 2 : 1}
+            style={[styles.artistName, ios && { fontWeight: '400' }, { color: colors.text }]}
+          >
             {artist.name}
           </Text>
           <Text style={{ color: colors.muted }}>
@@ -174,7 +198,7 @@ export const LibraryPage = memo(function LibraryPage({
         </Pressable>
       );
     },
-    [tab, cardWidth, colors, play, grid.columns, spacious, glass.supported],
+    [tab, cardWidth, colors, play, grid.columns, spacious, ios, largeText, albumRadius],
   );
   const frame = [width === undefined && styles.fill, { width }];
   if (isPending) {
@@ -220,7 +244,11 @@ export const LibraryPage = memo(function LibraryPage({
             keyExtractor={keyExtractor ?? ((item) => item.id)}
             numColumns={grid.columns}
             columnWrapperStyle={grid.columns > 1 ? { gap: grid.gap } : undefined}
-            contentContainerStyle={spacious ? [styles.list, styles.spaciousList] : styles.list}
+            contentContainerStyle={[
+              styles.list,
+              spacious && styles.spaciousList,
+              { paddingHorizontal: contentInset },
+            ]}
             alwaysBounceVertical
             refreshControl={
               <RefreshControl
@@ -290,7 +318,7 @@ const styles = StyleSheet.create({
   spaciousAlbumTitle: { marginTop: 12 },
   spaciousArtist: { height: 82 },
   fill: { flex: 1 },
-  list: { flexGrow: 1, paddingTop: 12, paddingHorizontal: 22, paddingBottom: 180 },
+  list: { flexGrow: 1, paddingTop: 12, paddingBottom: 180 },
   columns: { justifyContent: 'space-between' },
   album: { marginBottom: 24 },
   albumTitle: { fontSize: 15, fontWeight: '700', marginTop: 9 },

@@ -98,7 +98,17 @@ async function main() {
   assert.equal(requests.at(-1).options.redirect, 'error');
   network = async () => response(xml([['music/song.mp3']], 'repeated'));
   await assert.rejects(api.loadS3Songs(connection), /반복/);
-  for (const body of ['<html>oops</html>', '<ListBucketResult>', '<!DOCTYPE x><ListBucketResult/>', xml([['outside/song.mp3']])]) {
+  // Untrusted XML must still pass the application's validator and size limit
+  // after parser updates, including declarations hidden behind valid comments.
+  for (const body of [
+    '<html>oops</html>',
+    '<ListBucketResult>',
+    '<!DOCTYPE x><ListBucketResult/>',
+    '<!-- prefix --><!DOCTYPE x [<!ENTITY secret "private">]><ListBucketResult/>',
+    '<ListBucketResult><IsTruncated>false</IsTruncated><Key><![CDATA[unclosed</Key></ListBucketResult>',
+    xml([['music/' + 'x'.repeat(4 * 1024 * 1024) + '.mp3']]),
+    xml([['outside/song.mp3']]),
+  ]) {
     network = async () => response(body); await assert.rejects(api.loadS3Songs(connection));
   }
   network = async () => response('<Error><Code>SignatureDoesNotMatch</Code><Message>do-not-show-private-url</Message></Error>', 403);
@@ -148,8 +158,8 @@ async function checkLibraryAndRecovery(s3) {
   const state = { songs: [local], ready: true };
   const rules = load('src/features/hidden-music/rules.ts');
   const library = load('src/features/library/queries.ts', {
-    react: { useCallback: fn => fn, useMemo: fn => fn() },
-    '@tanstack/react-query': { useQuery: options => { queryOptions = options; return { data: nasFailure ? undefined : options.select({ items: [], total: 0 }), isError: nasFailure, isPending: false, error: nasFailure ? Error('NAS fixture unavailable') : null }; } },
+    react: { useCallback: fn => fn, useMemo: fn => fn(), useEffect() {} },
+    '@tanstack/react-query': { useQueryClient: () => ({}), useQuery: options => { queryOptions = options; return { data: nasFailure ? undefined : options.select({ items: [], total: 0 }), isError: nasFailure, isPending: false, error: nasFailure ? Error('NAS fixture unavailable') : null }; } },
     '@/stores/s3': { useS3Store: select => select(s3.getState()) },
     '@/stores/google-drive': { useGoogleDriveStore: select => select({ songs: [], loading: false, error: null }) },
     '@/stores/local-music': { useLocalMusicStore: select => select({ ...state, source }) },
@@ -246,7 +256,9 @@ async function checkPlayback(s3) {
   await until(() => loaded.length === 4);
   assert.equal(nasChecks, 0); assert.equal(engines, 1, 'All sources share one engine');
   controller.reconcilePlaybackVisibility(song => song.source === 's3');
-  assert.equal(playback.getState().queue.length, 0, 'Disconnecting the active S3 source stops its queue');
+  assert.equal(playback.getState().playing, false, 'Disconnecting the active S3 source stops playback');
+  assert.equal(playback.getState().queue.length, 2, 'Other services remain in the paused queue');
+  assert(playback.getState().queue.every(song => song.source !== 's3'));
 }
 async function checkDownload(s3) {
   const track = s3.getState().songs[0], temporary = new Set(), saved = [];

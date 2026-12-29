@@ -68,7 +68,7 @@ function kind(h, result, expected) {
   assert.equal(result.error.kind, expected);
   assert.equal(result.error.code, undefined);
 }
-function repository(h) {
+function repository(h, options) {
   const auth = { mode: 'nas', session: h.session, generation: 1, expire: async () => { h.expired++; } };
   h.expired = 0; h.cached = 0; h.fallback = 0;
   return load('src/features/library/repository.ts', {
@@ -79,10 +79,23 @@ function repository(h) {
       cachePage: async () => { h.cached++; },
       cachedPage: async () => { h.fallback++; return { items: [], total: 0, stale: true }; },
     },
-  }).musicRepository();
+  }).musicRepository(options);
 }
 async function test(name, run) { await run(); console.log('PASS: ' + name); }
 async function main() {
+  await test('restored session probes only Song.list and full scans skip redundant page storage', async () => {
+    const h = harness();
+    await h.client.checkSession(undefined, 'songs');
+    assert.equal(h.requests.length, 1);
+    assert.equal(new URL(h.requests[0].uri).searchParams.get('limit'), '1');
+    const catalog = repository(h, { cacheSongPages: false });
+    await catalog.songs({ offset: 0, limit: 500 });
+    assert.equal(h.cached, 0);
+    h.fetch = async () => { throw Error('offline'); };
+    await assert.rejects(catalog.songs({ offset: 500, limit: 500 }));
+    assert.equal(h.fallback, 0);
+    h.cleaned();
+  });
   await test('normal text/plain JSON success, unchanged URL/params, cleanup', async () => {
     const h = harness(); const external = h.controller();
     assert.deepEqual(await h.client.songs({ offset: 3, limit: 10, signal: external.signal }), { items: [], total: 0 });

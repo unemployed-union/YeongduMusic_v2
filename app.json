@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "YeongduMusic",
+    "name": "영두뮤직",
     "slug": "synology-music-client",
     "version": "1.0.0",
     "orientation": "default",
@@ -12,11 +12,13 @@
     ],
     "userInterfaceStyle": "automatic",
     "ios": {
+      "icon": "./assets/YeongduMusic.icon",
       "supportsTablet": true,
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
-        }
+        },
+        "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "xyz.yeongdu.yeongdumusic"
     },
@@ -25,14 +27,17 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.POST_NOTIFICATIONS",
         "android.permission.WAKE_LOCK",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
       "package": "xyz.yeongdu.yeongdumusic",
+      "icon": "./assets/branding/android/legacy.png",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/app-icon-foreground.png",
-        "backgroundImage": "./assets/images/app-icon-background.png"
+        "foregroundImage": "./assets/branding/android/foreground.png",
+        "backgroundImage": "./assets/YeongduMusic.icon/Assets/01-background.png",
+        "monochromeImage": "./assets/branding/android/monochrome.png"
       },
       "blockedPermissions": [
         "android.permission.READ_MEDIA_IMAGES",
@@ -42,6 +47,7 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/with-android-splash-compat",
       [
         "expo-splash-screen",
         {
@@ -62,6 +68,34 @@
       "expo-secure-store",
       "expo-sqlite",
       "expo-system-ui",
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Pretendard Variable",
+                "path": "./assets/fonts/PretendardVariable.ttf",
+                "fontDefinitions": [
+                  { "weight": 400 },
+                  { "weight": 500 },
+                  { "weight": 600 },
+                  { "weight": 700 },
+                  { "weight": 800 },
+                  { "weight": 900 }
+                ]
+              },
+              "./assets/fonts/ZenKakuGothicNew-Regular.ttf",
+              "./assets/fonts/ZenKakuGothicNew-Medium.ttf",
+              "./assets/fonts/ZenKakuGothicNew-Bold.ttf",
+              "./assets/fonts/ZenKakuGothicNew-Black.ttf"
+            ]
+          }
+        }
+      ],
+      "./plugins/with-android-text-theme",
+      "expo-status-bar",
+      "expo-asset",
       [
         "expo-build-properties",
         {
@@ -87,15 +121,8 @@
           "isAccessMediaLocationEnabled": false
         }
       ],
-      [
-        "expo-build-properties",
-        {
-          "ios": {
-            "enableSceneSupport": true
-          }
-        }
-      ],
-      "./plugins/with-ios-system-settings"
+      "./plugins/with-ios-system-settings",
+      "./plugins/with-android-build-memory"
     ],
     "experiments": {
       "typedRoutes": true,

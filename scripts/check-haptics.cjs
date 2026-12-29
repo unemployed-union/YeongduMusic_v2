@@ -72,6 +72,7 @@ const native = { View: 'View', Pressable: 'Button', ScrollView: 'Scroll', Modal:
 function checkUI() {
   const calls = [], colors = { text: '#111111', muted: '#555555', tint: '#CC3355', separator: '#E5E5E5', surface: '#FFFFFF' };
   const ui = { 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, '@/components/text': { Text: 'Text' }, './text': { Text: 'Text' },
+    '@/theme/typography': { japaneseMetadataLocale: () => undefined },
     '@/theme/liquid-glass': { useLiquidGlass: () => ({ supported: false, enabled: false }) },
     './glass-backdrop': { GlassBackdrop: 'GlassBackdrop' },
     '@/theme/tokens': { useColors: () => colors, useAppColorScheme: () => 'light' }, '@/services/haptics': { playHaptic: kind => calls.push(kind) }, '@expo/vector-icons/Ionicons': 'Icon',

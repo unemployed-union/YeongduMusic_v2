@@ -25,13 +25,18 @@ export function MetadataEditor({
   });
   const [metadataBusy, setMetadataBusy] = useState(false);
   const [artworkBusy, setArtworkBusy] = useState(false);
+  const metadataWorking = useRef(false);
   const artworkWorking = useRef(false);
+  const changeMetadataBusy = useCallback((value: boolean) => {
+    metadataWorking.current = value;
+    setMetadataBusy(value);
+  }, []);
   const changeArtworkBusy = useCallback((value: boolean) => {
     artworkWorking.current = value;
     setArtworkBusy(value);
   }, []);
   const close = () => {
-    if (!artworkWorking.current) {
+    if (!artworkWorking.current && !metadataWorking.current) {
       onClose();
     }
   };
@@ -84,7 +89,7 @@ export function MetadataEditor({
             song={song}
             onSaved={onClose}
             onCancel={close}
-            onBusyChange={setMetadataBusy}
+            onBusyChange={changeMetadataBusy}
           />
         </View>
       )}

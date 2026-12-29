@@ -14,6 +14,7 @@ type RecoveryReadiness = {
   driveAccountId?: string;
   s3Ready: boolean;
   myboxReady?: boolean;
+  jellyfinReady?: boolean;
 };
 
 export function usePlaybackRecovery({
@@ -26,6 +27,7 @@ export function usePlaybackRecovery({
   driveAccountId,
   s3Ready,
   myboxReady = true,
+  jellyfinReady = true,
 }: RecoveryReadiness) {
   const recoveryAttempted = useRef(false);
   useEffect(() => {
@@ -37,6 +39,7 @@ export function usePlaybackRecovery({
       !driveReady ||
       !s3Ready ||
       !myboxReady ||
+      !jellyfinReady ||
       recoveryAttempted.current
     ) {
       return;
@@ -64,6 +67,7 @@ export function usePlaybackRecovery({
           saved.repeat,
           saved.playbackRate,
           saved.preservePitch,
+          saved.albumQueue,
         );
         if (restored && !cancelled) {
           router.navigate(usePlaybackStore.getState().playing ? '/player' : '/(tabs)/(library)');
@@ -92,5 +96,6 @@ export function usePlaybackRecovery({
     driveAccountId,
     s3Ready,
     myboxReady,
+    jellyfinReady,
   ]);
 }

@@ -7,6 +7,7 @@ const ts = require(path.join(root, 'node_modules/typescript'));
 const requireContext = require(path.join(root, 'node_modules/expo-router/build/testing-library/require-context-ponyfill.js')).default;
 const { getRoutes } = require(path.join(root, 'node_modules/expo-router/build/getRoutesCore.js'));
 const { getReactNavigationConfig } = require(path.join(root, 'node_modules/expo-router/build/getReactNavigationConfig.js'));
+const { getValidInitialRouteName } = require(path.join(root, 'node_modules/expo-router/build/RouteNode.js'));
 const routeFiles = requireContext(path.join(root, 'src/app'), true, /\.[jt]sx?$/).keys();
 // Discover the actual route files with Expo Router, without rendering native screens.
 const context = Object.assign(file => {
@@ -23,13 +24,16 @@ const context = Object.assign(file => {
 const tree = getRoutes(context, { platform: 'android', importMode: 'lazy', ignoreRequireErrors: true });
 const config = getReactNavigationConfig(tree, false);
 const library = config.screens['(tabs)'].screens['(library)'];
-assert.equal(library.initialRouteName, 'index');
+assert.equal(getValidInitialRouteName(library._route), 'index');
 assert.deepEqual(Object.keys(config.screens['(tabs)'].screens).sort(), ['(library)', '(playlists)', 'search']);
-assert.ok(config.screens.settings, 'Settings opens outside the tabs');
+const settingsGroup = config.screens['(settings)'];
+assert.ok(settingsGroup, 'Settings opens outside the tabs as one nested navigator');
+assert.equal(getValidInitialRouteName(settingsGroup._route), 'settings/index');
+assert.equal(settingsGroup.screens['settings/index'].path, 'settings');
 assert.ok(library.screens['album/[id]']);
 assert.ok(library.screens['artist/[id]']);
 const playlists = config.screens['(tabs)'].screens['(playlists)'];
-assert.equal(playlists.initialRouteName, 'playlists/index');
+assert.equal(getValidInitialRouteName(playlists._route), 'playlists/index');
 assert.ok(playlists.screens['playlists/index']);
 assert.equal(playlists.screens['playlists/[id]'].path, 'playlists/:id');
 assert.equal(library.screens['playlists/index'], undefined);
@@ -40,12 +44,21 @@ assert.equal(config.screens['album/[id]'], undefined);
 assert.equal(config.screens['artist/[id]'], undefined);
 assert.ok(config.screens.player, 'Player remains outside tabs as a full-screen modal');
 for (const route of ['settings/cloud', 'settings/cloud/synology', 'settings/cloud/google-drive', 'settings/playback', 'settings/library', 'settings/bottom-menu', 'settings/player-menu', 'settings/other', 'settings/playlist-backup']) {
-  assert.equal(config.screens[route].path, route, 'Settings destinations resolve through the real route tree');
+  assert.equal(settingsGroup.screens[route].path, route, 'Settings destinations resolve through the real route tree');
 }
 
+for (const name of ['hidden-music', 'hidden-playlists']) {
+  assert.equal(settingsGroup.screens[name].path, name, 'Hidden settings retain public URLs inside the same navigator');
+}
 // Render actual tab layout and settings button against native view stubs.
 const jsx = (type, props) => ({ type, props });
 function renderModule(file, mocks) {
+  mocks = {
+    '@/features/settings/settings-descriptions': require('./test-source-loader.cjs').loadSource(
+      'src/features/settings/settings-descriptions.ts',
+    ),
+    ...mocks,
+  };
   mocks = { ...require('./test-cloud-fixtures.cjs').cloudFixtures({}, mocks), ...mocks };
   mocks['react-native'] = { useWindowDimensions: () => ({ width: 400, height: 800, fontScale: 1 }), ...mocks['react-native'] };
   const code = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
@@ -76,11 +89,15 @@ const ui = {
 };
 const menuRules = renderModule('src/features/settings/menu-layout.ts', {});
 const LibraryLayout = renderModule('src/app/(tabs)/(library)/_layout.tsx', {
+  'react-native': { Platform: { OS: 'ios' } },
   'react/jsx-runtime': { jsx, jsxs: jsx }, 'expo-router': { Stack: { Screen: 'StackScreen' } },
   '@/theme/tokens': { useColors: () => ({ tint: '#f48', background: '#0c0d12' }) },
 }).default;
 const libraryLayout = LibraryLayout(), albumOptions = nodes(libraryLayout).find(node => node.props?.name === 'album/[id]').props.options;
-assert.equal(libraryLayout.props.screenOptions.freezeOnBlur, true, 'Covered library screens stop rendering during detail navigation');
+const libraryHomeOptions = nodes(libraryLayout).find(node => node.props?.name === 'index').props.options;
+assert.equal(libraryHomeOptions.headerShown, true);
+assert.equal(libraryHomeOptions.headerLargeTitleEnabled, true);
+assert.equal(libraryLayout.props.activityEnabled, 1, 'Covered library screens stop rendering during detail navigation');
 assert.equal(albumOptions.headerTransparent, true, 'Album artwork can extend behind the native back button and title');
 assert.equal(albumOptions.headerStyle.backgroundColor, 'transparent', 'The shared stack surface must not override album transparency');
 assert.equal(albumOptions.headerShadowVisible, false);
@@ -119,7 +136,7 @@ menuLayout.bottom.reverse(); menuLayout.bottom[2].visible = false;
 const customizedTabs = TabsLayout();
 assert.deepEqual(nodes(customizedTabs).filter(node => node.type === 'TabScreen').map(node => node.props.name), ['search', '(playlists)', '(library)']);
 assert.equal(nodes(customizedTabs).find(node => node.type === 'TabScreen' && node.props.name === '(library)').props.options.href, null);
-assert.equal(customizedTabs.props.initialRouteName, 'search');
+assert.equal(customizedTabs.props.initialRouteName, undefined, 'SDK 58 derives initial navigation from hrefs');
 const tabMoves = [];
 const tabNavigation = { getState: () => ({ index: 0, routes: [{ name: '(library)' }] }), navigate: name => tabMoves.push(name) };
 const customizedLayout = customizedTabs.props.layout({ children: null, state: tabNavigation.getState(), navigation: tabNavigation });
@@ -136,7 +153,7 @@ assert.equal(nodes(keyboardTabs.props.screenLayout({ children: jsx('Screen', {})
 const settingsActions = [];
 const SettingsButton = renderModule('src/components/settings-button.tsx', { ...ui,
   react: { ...ui.react, useCallback: fn => fn, useEffect: () => {} },
-  '@/stores/hidden-feature-access': { useHiddenFeatureAccess: () => ({ ready: true, enabled: false, quickHideEnabled: true, load: async () => {} }) },
+  '@/stores/hidden-feature-access': { useHiddenFeatureAccess: Object.assign(() => ({ ready: true, enabled: false, quickHideEnabled: true, load: async () => {} }), { getState: () => ({ ready: true, enabled: false, quickHideEnabled: true, load: async () => {} }) }) },
   '@/features/hidden-music/quick-hide': { quickHide: async () => {} },
   '@/components/text': { Text: 'Text' },
   'react-native': { ...ui['react-native'], Keyboard: { dismiss: () => settingsActions.push('dismiss') } },
@@ -164,9 +181,9 @@ const settingsMocks = { ...ui,
   '@/features/metadata/web-metadata-settings': { WebMetadataSettings: 'WebMetadataSettings' },
   '@/stores/hidden-feature-access': { useHiddenFeatureAccess: selector => selector({ ready: true, enabled: extrasEnabled }) },
 };
-const Settings = renderModule('src/app/settings.tsx', settingsMocks).default;
+const Settings = renderModule('src/app/(settings)/settings/index.tsx', settingsMocks).default;
 let settingsToast = null;
-const ToastSettings = renderModule('src/app/settings.tsx', { ...settingsMocks, react: { ...settingsMocks.react,
+const ToastSettings = renderModule('src/app/(settings)/settings/index.tsx', { ...settingsMocks, react: { ...settingsMocks.react,
   useState: () => [settingsToast, value => { settingsToast = value; }] } }).default;
 nodes(ToastSettings()).find(node => node.type === 'VersionSettings').props.onToast('숨김 설정 열림');
 const toastedPage = ToastSettings(); assert.equal(toastedPage.props.overlay.type, 'ToastNotice'); assert.equal(toastedPage.props.overlay.props.message, '숨김 설정 열림');
@@ -180,11 +197,11 @@ assert.ok(nodes(Settings()).find(node => node.type === 'SettingsLink' && node.pr
 extrasEnabled = true;
 assert.deepEqual(links(Settings()).find(([title]) => title === '기타'), ['기타', '/settings/other']);
 assert.ok(nodes(Settings()).some(node => node.type === 'VersionSettings'), 'Version activation stays on the main settings page');
-const CloudSettings = renderModule('src/app/settings/cloud.tsx', { ...settingsMocks,
+const CloudSettings = renderModule('src/app/(settings)/settings/cloud.tsx', { ...settingsMocks,
   '@/stores/auth': { useAuthStore: select => select({ mode: 'setup', session: null }) },
   '@/stores/google-drive': { useGoogleDriveStore: select => select({ account: null }) },
 }).default;
-assert.deepEqual(links(CloudSettings()), [['Synology', '/settings/cloud/synology'], ['S3 호환 저장소', '/settings/cloud/s3'], ['Google Drive', '/settings/cloud/google-drive'], ['네이버 MYBOX', '/settings/cloud/mybox']]);
+assert.deepEqual(links(CloudSettings()), [['Synology', '/settings/cloud/synology'], ['Jellyfin', '/settings/cloud/jellyfin'], ['S3 호환 저장소', '/settings/cloud/s3'], ['Google Drive', '/settings/cloud/google-drive'], ['네이버 MYBOX', '/settings/cloud/mybox']]);
 const serviceIcons = nodes(CloudSettings()).filter(node => node.type === 'SettingsLink').map(node => node.props.icon);
 assert.equal(new Set(serviceIcons).size, serviceIcons.length, 'Different cloud services have distinguishable icons');
 const openedSettings = [];
@@ -199,13 +216,13 @@ for (const [title, href] of [...links(Settings()), ...links(CloudSettings())]) {
   assert.equal(openedSettings.at(-1), href, 'Settings rows open their advertised screen');
 }
 for (const [file, modulePath, component] of [
-  ['src/app/settings/cloud/synology.tsx', '@/features/settings/synology-settings', 'SynologySettings'],
-  ['src/app/settings/cloud/google-drive.tsx', '@/features/google-drive/settings', 'GoogleDriveSettings'],
-  ['src/app/settings/library.tsx', '@/features/library/folder-exclusion-settings', 'FolderExclusionSettings'],
+  ['src/app/(settings)/settings/cloud/synology.tsx', '@/features/settings/synology-settings', 'SynologySettings'],
+  ['src/app/(settings)/settings/cloud/google-drive.tsx', '@/features/google-drive/settings', 'GoogleDriveSettings'],
+  ['src/app/(settings)/settings/library.tsx', '@/features/library/folder-exclusion-settings', 'FolderExclusionSettings'],
 ]) {
   const Screen = renderModule(file, { ...settingsMocks, '@/features/library/detail-display-settings': { DetailDisplaySettings: 'DetailDisplaySettings' }, '@/features/favorites/favorite-display-settings': { FavoriteDisplaySettings: 'FavoriteDisplaySettings' }, [modulePath]: { [component]: component } }).default;
   assert.ok(nodes(Screen()).some(node => node.type === component), 'Detailed settings reuse the existing controls');
-  if (file === 'src/app/settings/library.tsx') assert(nodes(Screen()).some(node => node.type === 'FavoriteDisplaySettings'), 'Library settings expose the favorite display controls');
+  if (file === 'src/app/(settings)/settings/library.tsx') assert(nodes(Screen()).some(node => node.type === 'FavoriteDisplaySettings'), 'Library settings expose the favorite display controls');
 }
 
 let state = { queue: [], index: -1 }, calls = [], navigation = [], finish;

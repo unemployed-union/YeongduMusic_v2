@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(yeongdu_meter C)
+add_library(yeongdu_meter SHARED MeterJni.c ../ios/Meter.c)
+target_include_directories(yeongdu_meter PRIVATE ../ios)
+target_compile_options(yeongdu_meter PRIVATE -O3)
+target_link_options(yeongdu_meter PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_libraries(yeongdu_meter m)

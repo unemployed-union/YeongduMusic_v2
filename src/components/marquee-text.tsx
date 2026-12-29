@@ -26,11 +26,13 @@ import Animated, {
 /** Loop overflowing titles to the left using two identical, evenly spaced copies. */
 export const MarqueeText = memo(function MarqueeText({
   text,
+  textLocale,
   style,
   active = true,
   fadeEdges = false,
 }: {
   text: string;
+  textLocale?: string;
   style: StyleProp<TextStyle>;
   active?: boolean;
   fadeEdges?: boolean;
@@ -77,6 +79,8 @@ export const MarqueeText = memo(function MarqueeText({
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         numberOfLines={1}
+        textLocale={textLocale}
+        musicTitle
         style={[style, { width: Math.max(viewportWidth, textWidth) }]}
       >
         {text}
@@ -87,6 +91,8 @@ export const MarqueeText = memo(function MarqueeText({
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
           numberOfLines={1}
+          textLocale={textLocale}
+          musicTitle
           style={[style, styles.copy, { left: cycleWidth, width: textWidth }]}
         >
           {text}
@@ -140,6 +146,8 @@ export const MarqueeText = memo(function MarqueeText({
         importantForAccessibility="no-hide-descendants"
         pointerEvents="none"
         numberOfLines={1}
+        textLocale={textLocale}
+        musicTitle
         style={[style, styles.measurement]}
         onTextLayout={(event) =>
           setTextWidth(Math.ceil(event.nativeEvent.lines[0]?.width ?? 0) + 2)

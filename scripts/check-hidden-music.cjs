@@ -48,10 +48,11 @@ const auth = { mode: 'mock', session: null };
 const localFixture = { songs: [], ready: true, source: 'nas' };
 const queries = load('src/features/library/queries.ts', {
   '@/stores/library-preferences': { useLibraryPreferences: selector => selector({ ready: true, includeFolderAlbums: true }) },
-  react: { useMemo: factory => factory(), useCallback: callback => callback },
+  react: { useMemo: factory => factory(), useCallback: callback => callback, useEffect() {} },
   '@/stores/google-drive': { useGoogleDriveStore: selector => selector({ songs: [], loading: false, error: null }) },
   '@/stores/local-music': { useLocalMusicStore: selector => selector(localFixture) },
-  '@tanstack/react-query': { useQuery: options => options },
+  '@tanstack/react-query': { useQuery: options => options, useQueryClient: () => ({}) },
+  './nas-library-cache': { readNasLibrary: signal => metadata.loadSongLibrary({ songs: async page => ({ items: songs.slice(page.offset, page.offset + page.limit), total: songs.length }) }, signal) },
   './album-library': albumHelpers, './load-song-library': metadata, './search-songs': searchHelpers,
   './repository': { libraryIdentity: () => 'demo-query', musicRepository: () => ({ songs: async page => ({ items: songs.slice(page.offset, page.offset + page.limit), total: songs.length }) }) },
   '../hidden-music/rules': rules,
@@ -228,6 +229,14 @@ async function main() {
   await controller.playQueue(songs, 2);
   await privacy.getState().load('another-account');
   assert.equal(playback.getState().queue.length, 0);
+
+  await privacy.getState().load('demo');
+  const localSong = { ...songs[2], id: 'local:remaining', source: 'local', local: { fileName: 'remaining.mp3' } };
+  playback.getState().setQueue([songs[2], localSong], 0);
+  playback.getState().setStatus({ playing: true });
+  await privacy.getState().load('another-account');
+  assert.deepEqual(playback.getState().queue.map(song => song.id), [localSong.id], 'NAS account changes preserve other providers in a mixed queue');
+  assert.equal(playback.getState().playing, false, 'Removing the current account song stops playback');
 
   // Native authentication options and failure paths, never actual biometrics.
   let options;

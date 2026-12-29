@@ -11,10 +11,26 @@ import { playHaptic } from '@/services/haptics';
 import { useColors } from '@/theme/tokens';
 import type { Song } from '@/types/music';
 
-export function FavoriteButton({
+export function FavoriteButton(props: {
+  song: Song;
+  dark?: boolean;
+  location?: FavoriteButtonLocation;
+  accentColor?: string;
+}) {
+  const location = props.location ?? 'songs';
+  const visible = useFavoriteDisplayPreferences(
+    (state) =>
+      state.ready && !state.loadError && state.preferences.enabled && state.preferences[location],
+  );
+  if (!visible) {
+    return null;
+  }
+  return <FavoriteButtonInner {...props} />;
+}
+
+function FavoriteButtonInner({
   song,
   dark = false,
-  location = 'songs',
   accentColor,
 }: {
   song: Song;
@@ -23,10 +39,6 @@ export function FavoriteButton({
   accentColor?: string;
 }) {
   const colors = useColors();
-  const visible = useFavoriteDisplayPreferences(
-    (state) =>
-      state.ready && !state.loadError && state.preferences.enabled && state.preferences[location],
-  );
   const mode = useAuthStore((state) => state.mode);
   const session = useAuthStore((state) => state.session);
   const key = favoriteKey(song, privacyScope(mode, session));
@@ -71,9 +83,6 @@ export function FavoriteButton({
     }
   }
 
-  if (!visible) {
-    return null;
-  }
   return (
     <Pressable
       accessibilityRole="button"

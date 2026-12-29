@@ -64,7 +64,7 @@ const ui = {
   'expo-router': { router: { push: route => navigation.push(route) }, useFocusEffect: fn => { focusCleanup = fn(); } },
   '@expo/vector-icons/Ionicons': { __esModule: true, default: 'Icon' },
   '@/theme/tokens': { useColors: () => ({ tint: '#f48', text: '#111', muted: '#888', separator: '#ddd' }) },
-  '@/stores/hidden-feature-access': { useHiddenFeatureAccess: () => access.getState() },
+  '@/stores/hidden-feature-access': { useHiddenFeatureAccess: Object.assign(() => access.getState(), { getState: () => access.getState() }) },
   '@/features/hidden-music/quick-hide': { quickHide },
 };
 const { SettingsButton, SETTINGS_TAP_GAP_MS } = load('src/components/settings-button.tsx', ui, {
@@ -238,7 +238,7 @@ async function main() {
   const playlistState = { ready: true, busy: false, scope: 'demo', profile: { presets: [{ id: 'ui-list', name: 'UI playlist', songIds: ['public'] }] } };
   const selectPrivacy = Object.assign(() => privacy.getState(), { getState: privacy.getState });
   const selectPlaylists = Object.assign(() => playlistState, { getState: () => playlistState });
-  const QuickHidePresetSettings = load('src/features/settings/quick-hide-preset-settings.tsx', {
+  const QuickHidePresetSettings = require('./test-source-loader.cjs').loadSource('src/features/settings/quick-hide-preset-settings.tsx', {
     ...ui, react: { ...ui.react, useMemo: fn => fn() }, '@/components/text': { Text: 'Text' },
   'react-native': { ...ui['react-native'], FlatList: 'FlatList' },
     '@/stores/hidden-music': { useHiddenMusicStore: selectPrivacy }, '@/stores/playlists': { usePlaylistStore: selectPlaylists },
@@ -297,7 +297,7 @@ async function main() {
     },
   });
   let scheme = 'light';
-  const themes = load('src/theme/tokens.ts', { 'react-native': { useColorScheme: () => scheme } });
+  const themes = load('src/theme/tokens.shared.ts', { 'react-native': { useColorScheme: () => scheme } });
   for (scheme of ['light', 'dark']) {
     palette = themes.useColors();
     for (const value of [false, true]) {

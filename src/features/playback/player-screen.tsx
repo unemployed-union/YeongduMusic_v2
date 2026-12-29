@@ -1,4 +1,5 @@
 import { PlayerHeader } from './player-header';
+import { providerForSong } from '@/services/music-providers/registry';
 import { PlayerQueue } from './player-queue';
 import { PlayerSongDetails } from './player-song-details';
 import {
@@ -6,7 +7,7 @@ import {
   PlayerMenuLayer,
   type PlayerMenuAction,
 } from '@/features/playback/player-menu';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { BlurTargetView } from 'expo-blur';
 import {
   Alert,
@@ -16,6 +17,7 @@ import {
   ScrollView,
   View,
   useWindowDimensions,
+  type ViewInstance,
 } from 'react-native';
 import { Text } from '@/components/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,7 +40,6 @@ import { useLibraryPreferences } from '@/stores/library-preferences';
 import { usePlayerBackgroundStore } from '@/stores/player-background';
 import { AddToPlaylistDialog } from '@/features/playlists/dialogs';
 import { LyricsPanel } from '@/features/lyrics/lyrics-panel';
-import { useAuthStore } from '@/stores/auth';
 import { useOfflineMusicStore } from '@/stores/offline-music';
 import { DownloadStatus } from '@/features/offline-music/download-status';
 import type { LyricsSource } from '@/types/lyrics';
@@ -68,12 +69,13 @@ export function PlayerScreen() {
   const glass = useLiquidGlass();
   const song = queue[index];
   const section = usePlaybackStore((state) => state.sectionRepeat);
-  const mode = useAuthStore((state) => state.mode);
   const artist = song ? artistName(song.artist) : '';
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
   const layout = playerLayout(width, height, insets, fontScale);
-  const controlsRef = useRef<View | null>(null);
+  const accessibleText = Platform.OS === 'ios' && fontScale >= 1.3;
+  const scrollArtwork = layout.compact || accessibleText;
+  const controlsRef = useRef<ViewInstance | null>(null);
   const [panel, setPanel] = useState<'artwork' | 'queue' | 'lyrics'>('artwork');
   const [lyricsSource, setLyricsSource] = useState<LyricsSource>('auto');
   const showQueue = panel === 'queue';
@@ -86,7 +88,7 @@ export function PlayerScreen() {
     }
   }
   const menuOpen = menu !== null;
-  const menuBlurTarget = useRef<View | null>(null);
+  const menuBlurTarget = useRef<ViewInstance | null>(null);
   const [screenHeight, setScreenHeight] = useState(height);
   const [controlsTop, setControlsTop] = useState(0);
   const [saveList, setSaveList] = useState<'song' | 'queue' | null>(null);
@@ -105,6 +107,7 @@ export function PlayerScreen() {
     height + insets.bottom,
     dismissPlayer,
     visible,
+    visible && !menuOpen,
   );
   const openDetail = (detail: 'artist' | 'album') => {
     if (!song || closing.get()) {
@@ -203,7 +206,10 @@ export function PlayerScreen() {
     }
   }, []);
   const artworkSwipe = useArtworkSwipe(artSize, ready, closing, changeTrack, visible);
-  const artworkGesture = Gesture.Race(gesture, artworkSwipe.gesture);
+  const artworkGesture = useMemo(
+    () => Gesture.Race(gesture, artworkSwipe.gesture),
+    [gesture, artworkSwipe.gesture],
+  );
   const colors = useArtworkColors();
   const controlColors = usePlayerAccent(colors);
   const menuAboveControls = controlsTop - insets.top >= 180;
@@ -216,25 +222,35 @@ export function PlayerScreen() {
       ? controlsTop - insets.top - 16
       : screenHeight - insets.top - insets.bottom - 90,
   );
+  let artworkRadius = glass.supported ? 28 : 17;
+  if (ios) {
+    artworkRadius = 12;
+  }
   const artworkPanel = song ? (
     <GestureDetector gesture={artworkGesture}>
       <View
         collapsable={false}
-        style={[styles.artContainer, { minHeight: artSize + 24 }, layout.split && { flex: 0 }]}
+        style={[
+          styles.artContainer,
+          { minHeight: artSize + 24 },
+          layout.split && { flex: 0 },
+          accessibleText && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+        ]}
       >
         <Animated.View
           style={[
             styles.artShadow,
+            ios && { shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
             {
               width: artSize,
               height: artSize,
               backgroundColor: colors[0],
-              ...(glass.supported && { borderRadius: 28 }),
+              borderRadius: artworkRadius,
             },
             artworkSwipe.animatedStyle,
           ]}
         >
-          <Artwork item={song} size={artSize} radius={glass.supported ? 28 : 17} fullResolution />
+          <Artwork item={song} size={artSize} radius={artworkRadius} fullResolution />
         </Animated.View>
       </View>
     </GestureDetector>
@@ -257,7 +273,7 @@ export function PlayerScreen() {
       controlColors={controlColors}
       onSelect={(row) => {
         playHaptic('playback');
-        void playQueue(queue, row);
+        void playQueue(queue, row, usePlaybackStore.getState().albumQueue);
       }}
     />
   );
@@ -267,7 +283,7 @@ export function PlayerScreen() {
       style={[
         styles.bottom,
         ios && styles.iosBottom,
-        (layout.split || layout.compact) && styles.compactBottom,
+        (layout.split || scrollArtwork) && styles.compactBottom,
       ]}
       onLayout={(event) =>
         setControlsTop(screenHeight - insets.bottom - 18 - event.nativeEvent.layout.height)
@@ -282,7 +298,7 @@ export function PlayerScreen() {
       />
       <DownloadStatus dark />
       {error ? (
-        <Pressable onPress={() => void playQueue(queue, index)}>
+        <Pressable onPress={() => void playQueue(queue, index, usePlaybackStore.getState().albumQueue)}>
           <Text style={styles.error}>{error} · 다시 시도</Text>
         </Pressable>
       ) : null}
@@ -306,6 +322,7 @@ export function PlayerScreen() {
         </Pressable>
       )}
       <PlayerTransportControls
+        width={layout.primaryWidth}
         playing={playing}
         buffering={buffering}
         shuffle={shuffle}
@@ -344,7 +361,7 @@ export function PlayerScreen() {
         <View style={styles.secondary}>{activePanel}</View>
       </>
     );
-  } else if (layout.compact && panel === 'artwork') {
+  } else if (scrollArtwork && panel === 'artwork') {
     playerContent = (
       <ScrollView
         contentContainerStyle={styles.primaryContent}
@@ -394,8 +411,6 @@ export function PlayerScreen() {
             width={layout.split ? layout.contentWidth : layout.primaryWidth}
             split={layout.split}
             showQueue={showQueue}
-            glassSupported={glass.supported}
-            glassEnabled={glass.enabled}
             onClose={close}
             onShowLyrics={() => {
               playHaptic('menu');
@@ -422,10 +437,7 @@ export function PlayerScreen() {
           <PlayerMenu
             key={`${menu}-${song.id}`}
             canDownload={
-              song.source === 'mybox' ||
-              song.source === 's3' ||
-              song.source === 'drive' ||
-              (song.source !== 'local' && mode === 'nas')
+              !!providerForSong(song).download && providerForSong(song).getState().connected
             }
             localSong={song.source === 'local'}
             kind={menu ?? 'playback'}

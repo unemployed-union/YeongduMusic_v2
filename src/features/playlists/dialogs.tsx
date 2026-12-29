@@ -20,6 +20,7 @@ import { usePlaylistStore } from '@/stores/playlists';
 import { useHiddenMusicStore } from '@/stores/hidden-music';
 import { hiddenMatcher } from '@/features/hidden-music/rules';
 import { useColors } from '@/theme/tokens';
+import { foregroundColor } from '@/theme/appearance';
 import type { Song } from '@/types/music';
 import { useLiquidGlass } from '@/theme/liquid-glass';
 import { GlassBackdrop } from '@/components/glass-backdrop';
@@ -44,11 +45,17 @@ export function PlaylistSheet({
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const glass = useLiquidGlass();
+  const ios = Platform.OS === 'ios';
+  const contentGlass = !ios && glass.enabled;
   const separateBody = glassSurface && glass.supported;
+  let closeColor = separateBody ? colors.text : colors.muted;
+  if (ios) {
+    closeColor = colors.tint;
+  }
   let dialogBackgroundColor: string;
   if (separateBody) {
     dialogBackgroundColor = colors.surface;
-  } else if (glass.enabled) {
+  } else if (contentGlass) {
     dialogBackgroundColor = 'transparent';
   } else {
     dialogBackgroundColor = colors.background;
@@ -71,21 +78,21 @@ export function PlaylistSheet({
           style={[
             styles.sheet,
             {
-              backgroundColor: glassSurface && glass.enabled ? 'transparent' : colors.surface,
+              backgroundColor: glassSurface && contentGlass ? 'transparent' : colors.surface,
               paddingBottom: Math.max(insets.bottom, 16),
               maxHeight: '85%',
             },
             glass.supported && {
-              borderRadius: 30,
-              marginHorizontal: insets.left + 12,
+              borderRadius: 20,
+              marginLeft: insets.left + 12,
               marginRight: insets.right + 12,
               marginBottom: Math.max(insets.bottom, 12),
               paddingBottom: 16,
             },
           ]}
         >
-          {glassSurface && glass.enabled && <GlassBackdrop style={{ borderRadius: 30 }} />}
-          {glass.supported && (
+          {glassSurface && contentGlass && <GlassBackdrop style={{ borderRadius: 30 }} />}
+          {!ios && glass.supported && (
             <View
               accessible={false}
               style={{
@@ -126,17 +133,13 @@ export function PlaylistSheet({
                   marginRight: 0,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  backgroundColor: dialogBackgroundColor,
+                  backgroundColor: ios ? 'transparent' : dialogBackgroundColor,
                 },
                 separateBody && { marginLeft: 12, flexShrink: 0 },
               ]}
             >
-              {glass.enabled && !glassSurface && <GlassBackdrop style={{ borderRadius: 22 }} />}
-              <Ionicons
-                name="close"
-                size={glass.supported ? 20 : 24}
-                color={separateBody ? colors.text : colors.muted}
-              />
+              {contentGlass && !glassSurface && <GlassBackdrop style={{ borderRadius: 22 }} />}
+              <Ionicons name="close" size={ios ? 20 : 24} color={closeColor} />
             </Pressable>
           </View>
           {separateBody ? (
@@ -178,13 +181,17 @@ export function PlaylistNameDialog({
   initialName = '',
   onSave,
   onClose,
+  renderSongPicker,
 }: {
   title: string;
   initialName?: string;
   onSave: (name: string) => Promise<unknown>;
   onClose: () => void;
+  renderSongPicker?: (name: string) => ReactNode;
 }) {
   const colors = useColors();
+  const [picking, setPicking] = useState(false);
+  const savingSongs = usePlaylistStore((state) => state.busy);
   const [name, setName] = useState(initialName);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -203,6 +210,17 @@ export function PlaylistNameDialog({
       setBusy(false);
     }
   }
+  if (picking && renderSongPicker) {
+    return (
+      <PlaylistSheet title="곡 선택 후 만들기" onClose={() => {
+        if (!savingSongs) {
+          setPicking(false);
+        }
+      }}>
+        {renderSongPicker(name.trim())}
+      </PlaylistSheet>
+    );
+  }
   return (
     <PlaylistSheet title={title} onClose={onClose}>
       <View style={styles.body}>
@@ -220,6 +238,20 @@ export function PlaylistNameDialog({
           onSubmitEditing={() => void save()}
           style={[styles.input, { color: colors.text, borderColor: colors.separator }]}
         />
+        {renderSongPicker && (
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy || !name.trim()}
+            onPress={() => setPicking(true)}
+            style={styles.option}
+          >
+            <Ionicons name="musical-notes-outline" size={22} color={colors.tint} />
+            <Text style={{ flex: 1, color: name.trim() ? colors.tint : colors.muted }}>
+              곡 선택 후 만들기
+            </Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </Pressable>
+        )}
         {error && (
           <Text accessibilityRole="alert" style={{ color: colors.tint }}>
             {error}
@@ -277,7 +309,8 @@ export function AddToPlaylistDialog({
     try {
       if (id) {
         const preset = store.profile.presets.find((item) => item.id === id);
-        const added = ids.filter((value) => !preset?.songIds.includes(value)).length;
+        const existingIds = new Set(preset?.songIds);
+        const added = ids.filter((value) => !existingIds.has(value)).length;
         await store.addSongs(id, ids);
         setMessage(
           added ? `${preset?.name}에 ${added}곡을 추가했습니다.` : '이미 모두 저장된 곡입니다.',
@@ -361,7 +394,9 @@ export function AddToPlaylistDialog({
                   },
                 ]}
               >
-                <Text style={styles.primaryText}>새 목록으로 저장</Text>
+                <Text style={[styles.primaryText, { color: foregroundColor(colors.tint) }]}>
+                  새 목록으로 저장
+                </Text>
               </Pressable>
               {visiblePlaylists(store.profile.presets, privacy.profile.hiddenPlaylistIds).map(
                 (preset) => (

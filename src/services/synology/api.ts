@@ -104,6 +104,15 @@ function number(value: unknown, fallback = 0): number {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
 }
+function tagPosition(value: unknown): number | undefined {
+  const text = typeof value === 'number' ? String(value) : value;
+  if (typeof text !== 'string' || !/^\s*\d+(?:\s*\/\s*\d+)?\s*$/.test(text)) {
+    return undefined;
+  }
+
+  const position = Number(text.split('/')[0].trim());
+  return Number.isSafeInteger(position) && position > 0 ? position : undefined;
+}
 function parseEnvelope(value: unknown): unknown {
   const envelope = object(value) as ApiEnvelope;
   if (typeof envelope.success !== 'boolean') {
@@ -237,7 +246,9 @@ async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
     return value;
   }
   try {
-    return await Promise.race([interruption, request()]);
+    const work = request();
+    work.catch(() => {});
+    return await Promise.race([interruption, work]);
   } finally {
     clearTimeout(timer);
     init?.signal?.removeEventListener('abort', onAbort);
@@ -254,6 +265,11 @@ export async function discover(baseUrl: string, signal?: AbortSignal): Promise<A
   const data = object(
     parseEnvelope(await fetchJson(`${baseUrl}/webapi/entry.cgi?${params}`, { signal })),
   );
+  return parseApiInfo(data);
+}
+
+export function parseApiInfo(value: unknown): ApiInfo {
+  const data = object(value);
   const result: ApiInfo = {};
   for (const [name, raw] of Object.entries(data)) {
     if (!raw || typeof raw !== 'object') {
@@ -387,7 +403,11 @@ export class SynologyClient {
   ): Promise<Record<string, unknown>> {
     return object(parseEnvelope(await fetchJson(this.endpoint(api, method, params), { signal })));
   }
-  async checkSession(signal?: AbortSignal): Promise<void> {
+  async checkSession(signal?: AbortSignal, scope: 'full' | 'songs' = 'full'): Promise<void> {
+    if (scope === 'songs') {
+      await this.songs({ offset: 0, limit: 1, signal });
+      return;
+    }
     await Promise.all([
       this.songs({ offset: 0, limit: 1, signal }),
       this.albums({ offset: 0, limit: 1, signal }),
@@ -478,12 +498,8 @@ export class SynologyClient {
     const taggedAlbum = string(tags.album).trim();
     const album = taggedAlbum || string(item.album).trim() || '알 수 없는 앨범';
     return {
-      id:
-        id.startsWith('local:') || id.startsWith('drive:') || id.startsWith('s3:')
-          ? 'nas:' + id
-          : id,
-      nasId:
-        id.startsWith('local:') || id.startsWith('drive:') || id.startsWith('s3:') ? id : undefined,
+      id: /^(local|drive|s3|mybox|jellyfin):/.test(id) ? 'nas:' + id : id,
+      nasId: /^(local|drive|s3|mybox|jellyfin):/.test(id) ? id : undefined,
       source: 'nas',
       ...encoding,
       path: string(item.path) || undefined,
@@ -492,10 +508,10 @@ export class SynologyClient {
       album,
       albumSource: taggedAlbum ? 'tag' : 'fallback',
       albumArtist: string(tags.album_artist) || undefined,
-      discNumber: number(tags.disc) || undefined,
+      discNumber: tagPosition(tags.disc),
       year: number(tags.year) || undefined,
       duration: number(item.duration),
-      trackNumber: number(item.track, number(tags.track)) || undefined,
+      trackNumber: tagPosition(item.track) ?? tagPosition(tags.track),
       artworkUrl: this.coverUrl(id),
     };
   }
@@ -540,7 +556,7 @@ export class SynologyClient {
       })),
     };
   }
-  streamSource(song: Song, quality: StreamingQuality = 'original'): { uri: string } {
+  streamSource(song: Song, quality: StreamingQuality = 'original'): { uri: string; lossless?: boolean } {
     if (!isNasSong(song)) {
       throw new Error('로컬 음악과 클라우드 음악은 NAS 스트리밍 API를 사용하지 않습니다.');
     }
@@ -560,6 +576,7 @@ export class SynologyClient {
           { id: song.nasId ?? song.id, library: AUDIO_STATION_LIBRARY, format: 'mp3', position: 0 },
           '/0.mp3',
         ),
+        lossless: false,
       };
     }
     return {

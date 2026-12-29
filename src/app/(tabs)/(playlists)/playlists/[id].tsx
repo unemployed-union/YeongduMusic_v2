@@ -14,10 +14,12 @@ import { playAndOpenPlayer } from '@/features/playback/play-and-open-player';
 import { usePlaylistStore } from '@/stores/playlists';
 import { useHiddenMusicStore } from '@/stores/hidden-music';
 import { useColors } from '@/theme/tokens';
+import { foregroundColor } from '@/theme/appearance';
 
 export default function PlaylistScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
+  const primaryTextColor = foregroundColor(colors.tint);
   const store = usePlaylistStore();
   const query = useSongs();
   const privacy = useHiddenMusicStore();
@@ -74,6 +76,9 @@ export default function PlaylistScreen() {
         <TabScrollEdgeFade>
           <FlatList
             data={songs}
+            windowSize={7}
+            initialNumToRender={10}
+            maxToRenderPerBatch={8}
             keyExtractor={(song) => song.id}
             contentContainerStyle={styles.list}
             ListHeaderComponent={
@@ -81,7 +86,9 @@ export default function PlaylistScreen() {
                 <View style={[styles.cover, { backgroundColor: colors.surface }]}>
                   <Ionicons name="musical-notes" size={48} color={colors.tint} />
                 </View>
-                <Text style={[styles.title, { color: colors.text }]}>{preset.name}</Text>
+                <Text musicMetadata style={[styles.title, { color: colors.text }]}>
+                  {preset.name}
+                </Text>
                 <Text style={[styles.note, { color: colors.muted }]}>
                   재생 가능한 {songs.length}곡
                 </Text>
@@ -112,8 +119,8 @@ export default function PlaylistScreen() {
                       { backgroundColor: colors.tint, opacity: songs.length ? 1 : 0.5 },
                     ]}
                   >
-                    <Ionicons name="play" size={20} color="white" />
-                    <Text style={styles.primaryText}>전체 재생</Text>
+                    <Ionicons name="play" size={20} color={primaryTextColor} />
+                    <Text style={[styles.primaryText, { color: primaryTextColor }]}>전체 재생</Text>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -190,12 +197,14 @@ export default function PlaylistScreen() {
                   <Artwork item={item} size={44} radius={7} />
                   <View style={styles.fill}>
                     <Text
+                      musicMetadata
                       numberOfLines={1}
                       style={{ color: colors.text, fontWeight: '600', fontSize: 16 }}
                     >
                       {item.title}
                     </Text>
                     <Text
+                      musicMetadata
                       numberOfLines={1}
                       style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}
                     >

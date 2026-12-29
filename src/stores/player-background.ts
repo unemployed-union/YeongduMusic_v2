@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { useDisplayPreferences } from './display-preferences';
 import { requireOptionalNativeModule } from 'expo';
 import type { ImageColorsResult } from 'react-native-image-colors';
+import { resolveArtworkUri } from '@/services/artwork/source';
 import type { Song } from '@/types/music';
 import {
   createArtworkGradient,
@@ -47,7 +48,8 @@ function extractColors(uri: string, fallback: GradientColors): Promise<GradientC
         if (!module) {
           return fallback;
         }
-        const result = await module.getColors(uri, {
+        const resolvedUri = await resolveArtworkUri(uri);
+        const result = await module.getColors(resolvedUri, {
           fallback: EXTRACTION_FALLBACK,
           quality: 'low',
           pixelSpacing: 10,

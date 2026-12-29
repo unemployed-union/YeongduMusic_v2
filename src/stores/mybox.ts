@@ -1,4 +1,6 @@
 import { createSerialQueue } from '@/services/async/serial-queue';
+import { deleteSecureValue, writeSecureValueWithRollback } from '@/services/preferences/secure-slot';
+import { clearLibraryCache } from '@/services/music-providers/cache';
 import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
@@ -15,6 +17,7 @@ import {
 } from '@/services/mybox/api';
 import { clearMyboxPlaybackCache, prepareMyboxPlayback } from '@/services/mybox/playback-cache';
 import type { Song } from '@/types/music';
+import { reuseLibraryItems } from '@/services/music-providers/library-policy';
 
 const KEY = 'yeongdu-mybox-connection-v1';
 type State = {
@@ -23,13 +26,16 @@ type State = {
   loading: boolean;
   connection: MyboxPublicConnection | null;
   songs: Song[];
+  stale: boolean;
+  validatedAt: number;
   error: string | null;
   scanned: number;
   generation: number;
   bootstrap: () => Promise<void>;
   connect: (input: MyboxInput) => Promise<void>;
   disconnect: () => Promise<void>;
-  refresh: () => Promise<void>;
+  refresh: (signal?: AbortSignal) => Promise<void>;
+  cancelLibrary: () => void;
   cancel: () => void;
   source: (song: Song, signal?: AbortSignal) => Promise<{ uri: string }>;
   playbackSource: (song: Song, signal?: AbortSignal) => Promise<{ uri: string }>;
@@ -37,6 +43,7 @@ type State = {
 export const useMyboxStore = create<State>((set, get) => {
   let credentials: MyboxConnection | null = null;
   let request: AbortController | null = null;
+  let fullRequest: Promise<void> | null = null;
   const media = new Set<AbortController>();
   const { run: exclusive } = createSerialQueue();
   const current = (generation: number) => get().generation === generation;
@@ -50,6 +57,7 @@ export const useMyboxStore = create<State>((set, get) => {
       ? error.message
       : 'MYBOX 연결 정보를 저장하거나 읽지 못했습니다. 다시 시도해 주세요.';
   function begin() {
+    fullRequest = null;
     request?.abort();
     request = new AbortController();
     credentials = null;
@@ -64,6 +72,7 @@ export const useMyboxStore = create<State>((set, get) => {
       scanned: 0,
       connection: null,
       songs: [],
+      validatedAt: 0,
       error: null,
     });
     return { generation, signal: request.signal };
@@ -91,6 +100,8 @@ export const useMyboxStore = create<State>((set, get) => {
     loading: false,
     connection: null,
     songs: [],
+    stale: false,
+    validatedAt: 0,
     error: null,
     scanned: 0,
     generation: 0,
@@ -124,11 +135,7 @@ export const useMyboxStore = create<State>((set, get) => {
           set({ ready: true, busy: false });
         }
       }
-      if (current(generation) && get().connection) {
-        await get()
-          .refresh()
-          .catch(() => {});
-      }
+      // The selected Provider loads music after connection restoration.
     },
     connect: async (input) => {
       const { generation, signal } = begin();
@@ -144,21 +151,23 @@ export const useMyboxStore = create<State>((set, get) => {
           return;
         }
         await exclusive(async () => {
-          if (!current(generation) || signal.aborted) {
-            return;
-          }
-          await SecureStore.setItemAsync(KEY, JSON.stringify(connection), {
-            keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
-          });
-          if (!current(generation)) {
-            await SecureStore.deleteItemAsync(KEY);
-          }
+          await writeSecureValueWithRollback(
+            KEY,
+            JSON.stringify(connection),
+            () => current(generation) && !signal.aborted,
+            { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK },
+          );
         });
         if (!current(generation) || signal.aborted) {
           return;
         }
         credentials = connection;
-        set({ connection: publicMyboxConnection(connection), songs });
+        set({
+          connection: publicMyboxConnection(connection),
+          songs,
+          validatedAt: Date.now(),
+          stale: false,
+        });
       } catch (error) {
         if (current(generation)) {
           set({ error: message(error) });
@@ -174,10 +183,9 @@ export const useMyboxStore = create<State>((set, get) => {
       try {
         supported();
         await exclusive(async () => {
-          if (current(generation)) {
-            await SecureStore.deleteItemAsync(KEY);
-          }
+          await deleteSecureValue(KEY, () => current(generation));
         });
+        void clearLibraryCache('mybox:').catch(() => {});
       } catch {
         if (current(generation)) {
           set({
@@ -194,6 +202,7 @@ export const useMyboxStore = create<State>((set, get) => {
     cancel: () => {
       request?.abort();
       request = null;
+      fullRequest = null;
       set({
         generation: get().generation + 1,
         ready: true,
@@ -202,36 +211,74 @@ export const useMyboxStore = create<State>((set, get) => {
         error: 'MYBOX 요청을 취소했습니다.',
       });
     },
-    refresh: async () => {
-      if (!credentials || get().busy) {
-        return;
+    cancelLibrary: () => {
+      if (get().loading) {
+        request?.abort();
+        request = null;
+        fullRequest = null;
+        set({ loading: false });
       }
-      const connection = credentials;
-      const generation = get().generation;
-      request?.abort();
-      const task = new AbortController();
-      request = task;
-      set({ loading: true, scanned: 0, error: null });
-      try {
-        const songs = await loadMyboxSongs(connection, task.signal, (scanned) => {
-          if (current(generation) && request === task) {
-            set({ scanned });
+    },
+    refresh: (signal) => {
+      if (fullRequest) {
+        return fullRequest;
+      }
+      const work = (async () => {
+        if (!credentials || get().busy) {
+          return;
+        }
+        const connection = credentials;
+        const generation = get().generation;
+        request?.abort();
+        const task = new AbortController();
+        request = task;
+        const abortFromCaller = () => task.abort();
+        signal?.addEventListener('abort', abortFromCaller, { once: true });
+        if (signal?.aborted) {
+          abortFromCaller();
+        }
+        set({ loading: true, scanned: 0, error: null });
+        try {
+          const songs = await loadMyboxSongs(connection, task.signal, (scanned) => {
+            if (current(generation) && request === task) {
+              set({ scanned });
+            }
+          });
+          if (signal?.aborted) {
+            throw new MyboxError('MYBOX 요청이 취소되었습니다.');
           }
-        });
-        if (current(generation) && request === task && !task.signal.aborted) {
-          set({ songs });
+          if (current(generation) && request === task && !task.signal.aborted) {
+            set({
+              songs: reuseLibraryItems(get().songs, songs),
+              validatedAt: Date.now(),
+              stale: false,
+            });
+          }
+        } catch (error) {
+          if (signal?.aborted) {
+            throw new MyboxError('MYBOX 요청이 취소되었습니다.');
+          }
+          if (current(generation) && request === task && !task.signal.aborted) {
+            set({ error: message(error) });
+            throw error;
+          }
+        } finally {
+          signal?.removeEventListener('abort', abortFromCaller);
+          if (current(generation) && request === task) {
+            request = null;
+            set({ loading: false });
+          }
         }
-      } catch (error) {
-        if (current(generation) && request === task && !task.signal.aborted) {
-          set({ error: message(error) });
-          throw error;
-        }
-      } finally {
-        if (current(generation) && request === task) {
-          request = null;
-          set({ loading: false });
-        }
-      }
+      })();
+      fullRequest = work;
+      void work
+        .finally(() => {
+          if (fullRequest === work) {
+            fullRequest = null;
+          }
+        })
+        .catch(() => {});
+      return work;
     },
     source,
     playbackSource: async (song, signal) => {

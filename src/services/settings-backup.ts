@@ -26,7 +26,7 @@ async function prepare() {
     useDisplayPreferences.getState().load(true),
     useLibraryPreferences.getState().load(true),
     useMenuPreferences.getState().load(true),
-    useStreamingPreferences.getState().load(),
+    useStreamingPreferences.getState().load(true),
     useFolderExclusionStore.getState().load(true),
     useHiddenFeatureAccess.getState().load(true),
     useThemePreferences.getState().load(true),
@@ -338,7 +338,10 @@ export async function restoreSettingsBackup(
         // Authentication for enabling a new lock happens before the first profile write.
         await apply(
           () => useHiddenMusicStore.getState().restoreProfile(account.hidden, account.scope),
-          () => useHiddenMusicStore.getState().restoreProfile(original.hidden, original.scope),
+          () =>
+            useHiddenMusicStore
+              .getState()
+              .restoreProfile(original.hidden, original.scope, { skipBiometricVerify: true }),
         );
         await apply(
           () => usePlaylistStore.getState().restoreProfile(account.playlists, account.scope),

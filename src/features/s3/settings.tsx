@@ -1,33 +1,37 @@
-import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Keyboard,
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-} from 'react-native';
-import { TextInput } from '@/components/text-input';
-import { Text } from '@/components/text';
 import { AnimatedSwitch } from '@/components/animated-switch';
+import { Text } from '@/components/text';
+import { TextInput } from '@/components/text-input';
 import { SettingsPage, SettingsSection } from '@/features/settings/settings-ui';
-import { useS3Store } from '@/stores/s3';
 import { useColors } from '@/theme/tokens';
+import { foregroundColor } from '@/theme/appearance';
+import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useS3Settings } from './use-s3-settings';
 
 export function S3Settings() {
   const colors = useColors();
-  const s3 = useS3Store();
-  const [endpoint, setEndpoint] = useState(s3.connection?.endpoint ?? '');
-  const [region, setRegion] = useState(s3.connection?.region ?? 'us-east-1');
-  const [bucket, setBucket] = useState(s3.connection?.bucket ?? '');
-  const [prefix, setPrefix] = useState(s3.connection?.prefix ?? '');
-  const [accessKeyId, setAccessKeyId] = useState('');
-  const [secretAccessKey, setSecretAccessKey] = useState('');
-  const [sessionToken, setSessionToken] = useState('');
-  const [pathStyle, setPathStyle] = useState(s3.connection?.pathStyle ?? true);
-  const [allowHttp, setAllowHttp] = useState(s3.connection?.allowHttp ?? false);
-  const disabled = s3.busy || s3.loading || !s3.ready || Platform.OS === 'web';
+  const {
+    s3,
+    endpoint,
+    setEndpoint,
+    region,
+    setRegion,
+    bucket,
+    setBucket,
+    prefix,
+    setPrefix,
+    accessKeyId,
+    setAccessKeyId,
+    secretAccessKey,
+    setSecretAccessKey,
+    sessionToken,
+    setSessionToken,
+    pathStyle,
+    setPathStyle,
+    allowHttp,
+    setAllowHttp,
+    disabled,
+    connect,
+  } = useS3Settings();
   const field = (
     label: string,
     value: string,
@@ -52,25 +56,6 @@ export function S3Settings() {
       />
     </View>
   );
-  async function connect() {
-    if (disabled) {
-      return;
-    }
-    Keyboard.dismiss();
-    await s3.connect({
-      endpoint,
-      region,
-      bucket,
-      prefix,
-      accessKeyId,
-      secretAccessKey,
-      sessionToken,
-      pathStyle,
-      allowHttp,
-    });
-    setSecretAccessKey('');
-    setSessionToken('');
-  }
   return (
     <SettingsPage>
       <Text style={[styles.note, { color: colors.muted }]}>
@@ -156,7 +141,12 @@ export function S3Settings() {
         onPress={() => void connect()}
         style={[styles.connect, { backgroundColor: disabled ? colors.separator : colors.tint }]}
       >
-        <Text style={{ color: disabled ? colors.muted : 'white', fontWeight: '700' }}>
+        <Text
+          style={{
+            color: disabled ? colors.muted : foregroundColor(colors.tint),
+            fontWeight: '700',
+          }}
+        >
           연결하고 음악 불러오기
         </Text>
       </Pressable>

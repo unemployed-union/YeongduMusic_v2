@@ -230,8 +230,12 @@ function plainCredit(value: unknown) {
         ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' })[entity] ?? '',
     )
     .replace(/&#(x[0-9a-f]+|\d+);/gi, (_, entity: string) => {
-      const code = entity.startsWith('x') ? parseInt(entity.slice(1), 16) : Number(entity);
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+      const code =
+        entity.slice(0, 1).toLowerCase() === 'x'
+          ? parseInt(entity.slice(1), 16)
+          : Number(entity);
+      const isSurrogate = code >= 0xd800 && code <= 0xdfff;
+      return code > 0 && code <= 0x10ffff && !isSurrogate ? String.fromCodePoint(code) : '';
     })
     .trim();
 }

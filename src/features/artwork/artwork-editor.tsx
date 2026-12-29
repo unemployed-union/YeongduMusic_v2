@@ -1,3 +1,4 @@
+import { providerForSong } from '@/services/music-providers/registry';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -17,7 +18,7 @@ import { metadataKey } from '@/features/metadata/rules';
 import { searchArtwork, type ArtworkCandidate } from '@/services/artwork/search';
 import { albumArtworkTargets, artworkTargets, artworkUri } from './rules';
 import { ArtworkPreview } from './artwork-preview';
-import type { Page, Song } from '@/types/music';
+import type { Song } from '@/types/music';
 
 type ArtworkOperation = 'pick' | 'search' | 'apply' | 'reset';
 
@@ -114,10 +115,9 @@ export function ArtworkEditor({
       (item) => metadataKey(item, scope) !== key && keys.includes(metadataKey(item, scope) ?? ''),
     ),
   ];
-  const fileTargets = targetSongs.filter(
-    (item) => item.source !== 'drive' && item.source !== 'mybox',
-  );
-  const cloudFileWriteBlocked = song.source === 'drive' || song.source === 'mybox';
+  const fileTargets = targetSongs.filter((item) => !!providerForSong(item).fileWrite);
+  const cloudFileWriteBlocked =
+    albumSongs || wholeAlbum ? fileTargets.length === 0 : !providerForSong(song).fileWrite;
   const fileUnavailable = cloudFileWriteBlocked
     ? fileWriteDescription(song)
     : (fileTargets
@@ -197,8 +197,8 @@ export function ArtworkEditor({
       if (mounted.current) {
         setOperation(null);
         setProgress(null);
-        onBusyChange(false);
       }
+      onBusyChange(false);
     }
   }
   async function applySelection(signal: AbortSignal, allowed: () => boolean) {
@@ -250,20 +250,12 @@ export function ArtworkEditor({
             () => allowed() && targetsVisible(),
           );
           written++;
+          const { commitWrittenSongToLibrary } = await import(
+            '@/services/music-providers/library-tasks'
+          );
+          commitWrittenSongToLibrary(queryClient, identity, result.song);
           if (!allowed()) {
             throw new Error('파일 저장 적용이 취소되었습니다.');
-          }
-          if (!target.source || target.source === 'nas') {
-            queryClient.setQueryData<Page<Song>>(['song-library', identity], (page) =>
-              page
-                ? {
-                    ...page,
-                    items: page.items.map((item) =>
-                      item.id === result.song.id ? result.song : item,
-                    ),
-                  }
-                : page,
-            );
           }
           // Publish each confirmed file write separately; bulk writes cannot be atomic across storage services.
           const targetKey = metadataKey(target, scope)!;
@@ -535,7 +527,7 @@ export function ArtworkEditor({
             {cloudFileWriteBlocked ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${song.source === 'mybox' ? 'MYBOX' : 'Google Drive'} 앨범아트 파일 직접 수정 안내`}
+                accessibilityLabel={`${providerForSong(song).name} 앨범아트 파일 직접 수정 안내`}
                 style={styles.button}
                 disabled={busy}
                 onPress={() => setToast({ message: fileWriteDescription(song) })}

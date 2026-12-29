@@ -12,7 +12,6 @@ import Animated, {
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
   withTiming,
 } from 'react-native-reanimated';
 import { useColors } from '@/theme/tokens';
@@ -31,11 +30,23 @@ export function TabScrollEdgeFade({ children, ...props }: ScrollEdgeFadeProps) {
   }
   if (Platform.OS === 'ios') {
     const insets = children.props.scrollIndicatorInsets;
+    const contentStyle = StyleSheet.flatten(children.props.contentContainerStyle);
+    const existingBottom = contentStyle?.paddingBottom;
+    const bottomPadding = typeof existingBottom === 'number' ? existingBottom : 0;
     return (
       <ScrollEdgeFade {...props}>
         {cloneElement(children, {
           automaticallyAdjustsScrollIndicatorInsets: false,
           scrollIndicatorInsets: { ...insets, bottom: Math.max(insets?.bottom ?? 0, bottomInset) },
+          // UIKit's safe area includes the accessory. Keep the final row reachable
+          // after rotation or a system bar size change without shrinking the list.
+          contentContainerStyle:
+            bottomInset > 0
+              ? [
+                  children.props.contentContainerStyle,
+                  { paddingBottom: Math.max(bottomPadding, bottomInset + 16) },
+                ]
+              : children.props.contentContainerStyle,
         })}
       </ScrollEdgeFade>
     );
@@ -91,8 +102,14 @@ function AndroidScrollEdgeFade({
   const metrics = useRef<Metrics>(INITIAL_METRICS);
   const position = useSharedValue(INITIAL_METRICS);
   const opacity = useSharedValue(0);
+  const indicatorVisible = useRef(false);
+  const fadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
+      if (fadeTimer.current !== null) {
+        clearTimeout(fadeTimer.current);
+        fadeTimer.current = null;
+      }
       cancelAnimation(opacity);
     },
     [opacity],
@@ -129,8 +146,18 @@ function AndroidScrollEdgeFade({
         insetBottom: contentInset?.bottom ?? 0,
       };
       position.set(metrics.current);
-      opacity.set(0.5);
-      opacity.set(withDelay(700, withTiming(0, { duration: 250 })));
+      if (!indicatorVisible.current) {
+        opacity.set(0.5);
+        indicatorVisible.current = true;
+      }
+      if (fadeTimer.current !== null) {
+        clearTimeout(fadeTimer.current);
+      }
+      fadeTimer.current = setTimeout(() => {
+        fadeTimer.current = null;
+        indicatorVisible.current = false;
+        opacity.set(withTiming(0, { duration: 250 }));
+      }, 700);
       originalScroll?.(event);
     },
     [originalScroll, position, opacity],

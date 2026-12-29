@@ -8,6 +8,7 @@ function load(file, modules = {}) {
   return mod.exports;
 }
 const sorting = load('src/features/library/sort-library.ts');
+const sortOptions = load('src/features/library/library-sort-options.ts');
 const sort = sorting.sortLibraryItems;
 for (const field of ['title', 'name']) {
   const items = Object.freeze(['다', '나 10', '가', '나 2'].map((value, index) => Object.freeze({ id: String(index), [field]: value })));
@@ -22,6 +23,8 @@ assert.deepEqual(sort([], 'ascending'), []);
 let memo, calls = 0, queue;
 const jsx = (type, props) => ({ type, props });
 const modules = {
+  '@/theme/typography': { japaneseMetadataLocale: () => undefined },
+  './library-sort-options': sortOptions,
   react: { memo: fn => fn, useCallback: fn => fn, useState: value => [value, () => {}], useMemo: (fn, deps) => { if (!memo || deps.some((value, index) => value !== memo.deps[index])) memo = { deps, value: fn() }; return memo.value; } },
   './album-properties': { AlbumProperties: 'AlbumProperties' },
   'react/jsx-runtime': { jsx, jsxs: jsx },
@@ -34,6 +37,8 @@ const modules = {
   '@/features/playback/play-and-open-player': { playAndOpenPlayer: (items, index) => { queue = { items, index }; } },
   '@/theme/tokens': { useColors: () => ({}) }, './sort-library': { sortLibraryItems: (...args) => { calls++; return sort(...args); } },
 };
+modules['react-native'].Platform = { OS: 'android' };
+modules['react-native'].useWindowDimensions = () => ({ width: 400, height: 800, fontScale: 1 });
 const { LibraryPage } = load('src/features/library/library-page.tsx', modules);
 function find(node, type) {
   if (!node || typeof node !== 'object') return undefined;
@@ -75,9 +80,11 @@ modules.react.useEffect = () => {};
 modules['react-native'].ScrollView = 'ScrollView'; modules['react-native'].useWindowDimensions = () => ({ width: 400 });
 modules['@/components/screen-header'] = { ScreenHeader: 'ScreenHeader' };
 modules['@/components/settings-button'] = { SettingsButton: 'SettingsButton' };
+modules['@/components/native-settings-toolbar'] = { NativeSettingsToolbar: 'NativeSettingsToolbar' };
 modules['@/features/library/library-page'] = { LIBRARY_TABS: ['albums', 'songs', 'artists'], LibraryPage: 'LibraryPage' };
 modules['@/features/library/library-pager'] = { LibraryPager: 'LibraryPager' };
 modules['@/features/library/local-music-controls'] = { LocalMusicControls: 'LocalMusicControls' };
+modules['@/features/library/library-load-status'] = { LibraryLoadStatus: 'LibraryLoadStatus' };
 modules['@/features/library/library-sort-control'] = { LibrarySortControl: 'LibrarySortControl' };
 modules['@/features/library/queries'] = { useAlbums: () => ({}), useSongs: () => ({}), useArtists: () => ({}) };
 modules['@/features/library/use-refresh-library'] = { useRefreshLibrary: () => ({ refresh: async () => {} }) };
@@ -89,6 +96,7 @@ const menuRules = load('src/features/settings/menu-layout.ts');
 const menuLayout = menuRules.defaultMenuLayout();
 modules['@/features/settings/menu-layout'] = menuRules;
 modules['@/stores/menu-preferences'] = { useMenuPreferences: selector => selector({ layout: menuLayout }) };
+modules['expo-router/react-navigation'] = { useHeaderHeight: () => 0 };
 const Screen = load('src/app/(tabs)/(library)/index.tsx', modules).default;
 function screen() { stateSlot = 0; refSlot = 0; return Screen(); }
 function sortProps(tree) { return find(tree, 'LocalMusicControls').props.sortControl.props; }

@@ -1,12 +1,17 @@
 import { useSourceLibraries } from './use-source-libraries';
-import { applyLibraryEdits, combineSongLibraries } from './song-library';
-import { useCallback, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { prepareSongLibrary } from './song-library';
+import { useCallback, useEffect, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { albumId, albumsFromSongs, songsForAlbum } from './album-library';
-import { artistName, loadSongLibrary, songsForArtist } from './load-song-library';
+import { artistName, songsForArtist } from './load-song-library';
 import { searchSongs } from './search-songs';
-import { libraryIdentity, musicRepository } from './repository';
+import { libraryIdentity } from './repository';
 import { libraryResult } from './library-result';
+import { readNasLibrary } from './nas-library-cache';
+import { acquireNasLibrary } from '@/services/music-providers/nas-library-task';
+import { LIBRARY_GC_MS } from '@/services/music-providers/library-policy';
+import { useLibraryActivity } from './use-library-activity';
+import { captureRefreshContext, refreshMusicLibrary } from './refresh-music-library';
 import { privacyScope, visibleSongs } from '../hidden-music/rules';
 import { useSongMetadataStore } from '@/stores/song-metadata';
 import { useSongArtworkStore } from '@/stores/song-artwork';
@@ -15,12 +20,22 @@ import { useHiddenMusicStore } from '@/stores/hidden-music';
 import { useLibraryPreferences } from '@/stores/library-preferences';
 import type { Album, Artist, MusicSourceFilter, Page, Song } from '@/types/music';
 
-function useSongLibrary<T>(
+const nameCollator =
+  typeof Intl !== 'undefined' && typeof Intl.Collator === 'function'
+    ? new Intl.Collator()
+    : null;
+const compareNames = (a: string, b: string) =>
+  nameCollator ? nameCollator.compare(a, b) : a.localeCompare(b);
+
+function useSongLibrary<T extends Page<unknown>>(
   select: (library: Page<Song>) => T,
   enabled = true,
   nasOnly = false,
   sourceOverride?: MusicSourceFilter,
+  cachedOnly = false,
 ) {
+  const queryClient = useQueryClient();
+  const active = useLibraryActivity(enabled && !cachedOnly);
   const mode = useAuthStore((state) => state.mode);
   const session = useAuthStore((state) => state.session);
   const ready = useHiddenMusicStore((state) => state.ready);
@@ -30,46 +45,53 @@ function useSongLibrary<T>(
   const artworkPatches = useSongArtworkStore((state) => state.patches);
   const artworkReady = useSongArtworkStore((state) => state.ready);
   const artworkBaseUri = useSongArtworkStore((state) => state.baseUri);
-  const sources = useSourceLibraries();
-  const {
-    libraries,
-    driveLoading,
-    driveError,
-    documentError,
-    s3Loading,
-    s3Error,
-    myboxLoading,
-    myboxError,
-  } = sources;
-  const { local: localSongs, drive: driveSongs, s3: s3Songs, mybox: myboxSongs } = libraries;
+  const sources = useSourceLibraries(active && !nasOnly, sourceOverride);
+  const { libraries } = sources;
   const source = sourceOverride ?? sources.preferredSource;
-  const includeS3 = !nasOnly && (source === 'all' || source === 's3');
-  const includeMybox = !nasOnly && (source === 'all' || source === 'mybox');
-  const includeDrive = !nasOnly && (source === 'all' || source === 'drive');
   const identity = libraryIdentity(mode, session);
   const includeNas = nasOnly || ((source === 'nas' || source === 'all') && mode !== 'setup');
+  const canLoad = ready && metadataReady && artworkReady && (nasOnly || sources.ready) && active;
+  useEffect(() => {
+    if (canLoad && includeNas && mode !== 'setup') {
+      return acquireNasLibrary(queryClient, identity);
+    }
+  }, [canLoad, includeNas, mode, queryClient, identity]);
   const edits = useMemo(
     () => ({ metadata: patches, artwork: artworkPatches, scope: metadataScope, artworkBaseUri }),
     [patches, artworkPatches, metadataScope, artworkBaseUri],
   );
-  const combined = useCallback(
-    (library: Page<Song>) => {
-      const combined = nasOnly
-        ? library
-        : combineSongLibraries(library, libraries, source, includeNas);
-      return select(applyLibraryEdits(combined, edits));
-    },
-    [select, nasOnly, source, includeNas, libraries, edits],
+  const preparation = useMemo(
+    () => ({
+      libraries,
+      source,
+      includeNas,
+      nasOnly,
+      edits,
+      stale: sources.stale,
+      accountKey: JSON.stringify([identity, sources.accountKey]),
+    }),
+    [libraries, source, includeNas, nasOnly, edits, sources.stale, sources.accountKey, identity],
   );
-  const query = useQuery({
+  const combined = useCallback(
+    (library: Page<Song>) => select(prepareSongLibrary(library, preparation)),
+    [select, preparation],
+  );
+  const query = useQuery<Page<Song>, Error, T>({
     queryKey: includeNas ? ['song-library', identity] : ['local-library'],
-    enabled: ready && metadataReady && artworkReady && (nasOnly || sources.ready) && enabled,
-    queryFn: ({ signal }) =>
+    // After an initial failure only the shared scheduler may retry. A new
+    // observer must not bypass its backoff by mounting with no query data.
+    enabled: canLoad && ((query) => !includeNas || query.state.status !== 'error'),
+    // This request belongs to the catalog, not the last mounted observer.
+    queryFn: () =>
       includeNas && mode !== 'setup'
-        ? loadSongLibrary(musicRepository(), signal)
+        ? readNasLibrary(new AbortController().signal)
         : Promise.resolve({ items: [] as Song[], total: 0 }),
     select: combined,
-    retry: 2,
+    staleTime: Infinity,
+    gcTime: LIBRARY_GC_MS,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
   });
   // Keep local files usable when NAS is unreachable, without publishing a
   // partial library as a successful NAS query or suppressing its retry notice.
@@ -79,46 +101,21 @@ function useSongLibrary<T>(
       return undefined;
     }
 
-    const hasFallbackSongs =
-      localSongs.length || driveSongs.length || s3Songs.length || myboxSongs.length;
+    const hasFallbackSongs = Object.values(libraries).some((songs) => songs?.length);
     if (!hasFallbackSongs) {
       return undefined;
     }
 
-    const fallbackLibrary = combineSongLibraries({ items: [], total: 0 }, libraries, 'all', false);
-    const editedLibrary = applyLibraryEdits(fallbackLibrary, edits);
-    return select(editedLibrary);
-  }, [
-    nasOnly,
-    source,
-    query.isError,
-    query.data,
-    localSongs,
-    driveSongs,
-    s3Songs,
-    myboxSongs,
-    select,
-    libraries,
-    edits,
-  ]);
-  const cloudError = [
-    includeDrive && driveError,
-    includeDrive && documentError,
-    includeS3 && s3Error,
-    includeMybox && myboxError,
-  ]
-    .filter(Boolean)
-    .join('\n');
-  return libraryResult(query, {
+    return select(
+      prepareSongLibrary({ items: [], total: 0 }, { ...preparation, includeNas: false }),
+    );
+  }, [nasOnly, source, query.isError, query.data, select, libraries, preparation]);
+  return libraryResult({ ...query, refetch: () =>
+    refreshMusicLibrary(queryClient, captureRefreshContext(source)) }, {
     fallback,
-    cloudError,
-    cloudLoading:
-      (includeDrive && driveLoading) || (includeS3 && s3Loading) || (includeMybox && myboxLoading),
-    cloudPending:
-      !nasOnly &&
-      ((source === 's3' && s3Loading && !s3Songs.length) ||
-        (source === 'drive' && driveLoading && !driveSongs.length) ||
-        (source === 'mybox' && myboxLoading && !myboxSongs.length)),
+    cloudError: nasOnly ? undefined : sources.error,
+    cloudLoading: !nasOnly && sources.loading,
+    cloudPending: !nasOnly && sources.pending && !query.data?.items.length,
   });
 }
 
@@ -126,10 +123,10 @@ function useSongLibrary<T>(
 export function useRawSongLibrary(enabled = true) {
   return useSongLibrary((library) => library, enabled, true);
 }
-export function useSongs(enabled = true, sourceOverride?: MusicSourceFilter) {
+export function useSongs(enabled = true, sourceOverride?: MusicSourceFilter, cachedOnly = false) {
   const presets = useHiddenMusicStore((state) => state.profile.presets);
   const select = useCallback((library: Page<Song>) => visibleSongs(library, presets), [presets]);
-  return useSongLibrary(select, enabled, false, sourceOverride);
+  return useSongLibrary(select, enabled, false, sourceOverride, cachedOnly);
 }
 export function useAlbums(enabled = true) {
   const presets = useHiddenMusicStore((state) => state.profile.presets);
@@ -159,7 +156,7 @@ export function useArtists(enabled = true) {
       }
       const items = [...artists]
         .map(([name, albums]) => ({ id: name, name, albumCount: albums.size }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+        .sort((a, b) => compareNames(a.name, b.name));
       return { items, total: items.length, stale: visible.stale };
     },
     [presets, groupByTitle],
@@ -189,8 +186,9 @@ export function useArtistSongs(artist: Artist) {
 }
 export function useSearch(term: string) {
   const presets = useHiddenMusicStore((state) => state.profile.presets);
-  return useSongLibrary(
-    (library) => searchSongs(visibleSongs(library, presets), term),
-    term.trim().length > 0,
+  const select = useCallback(
+    (library: Page<Song>) => searchSongs(visibleSongs(library, presets), term),
+    [presets, term],
   );
+  return useSongLibrary(select, term.trim().length > 0);
 }

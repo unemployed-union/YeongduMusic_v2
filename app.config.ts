@@ -8,7 +8,7 @@ function buildLetters(build: number): string {
 }
 const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 export default ({ config }: ConfigContext): ExpoConfig => ({
-  ...config, name: config.name ?? 'YeongduMusic', slug: config.slug ?? 'synology-music-client',
+  ...config, name: config.name ?? '영두뮤직', slug: config.slug ?? 'synology-music-client',
   extra: { ...config.extra, buildVersion: buildVersion.date + buildLetters(buildVersion.build) },
   // Android uses package name + signing certificate; this plugin adds the iOS URL scheme.
   plugins: [...(config.plugins ?? []), ...(GOOGLE_IOS_CLIENT_ID ? [[
