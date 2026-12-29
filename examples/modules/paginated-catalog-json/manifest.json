@@ -1,0 +1,35 @@
+{
+  "id": "yeongdu.example.paginated-json",
+  "name": "Paginated Workflow (JSON)",
+  "description": "다단계 워크플로, 커서 페이지네이션, ms→초 변환, 조건 필터링 선언형 예제",
+  "author": "YeongduMusic",
+  "version": "1.0.0",
+  "sdkVersion": "^1.0.0",
+  "type": "declarative",
+  "entry": "provider.json",
+  "capabilities": {
+    "connect": true,
+    "songs": true,
+    "streaming": true
+  },
+  "permissions": {
+    "network": {
+      "allowedHosts": ["127.0.0.1"],
+      "allowLocalNetwork": true,
+      "allowHttp": true
+    },
+    "libraryRead": true,
+    "playback": true
+  },
+  "settings": [
+    {
+      "key": "baseUrl",
+      "label": "서버 주소",
+      "type": "url",
+      "required": true,
+      "placeholder": "http://127.0.0.1:4100"
+    }
+  ],
+  "supportedPlatforms": ["ios", "android"],
+  "license": "MIT"
+}

@@ -3,6 +3,7 @@ import { ScrollEdgeFade } from '@/components/scroll-edge-fade';
 import { Text } from '@/components/text';
 import { TextInput } from '@/components/text-input';
 import { useColors } from '@/theme/tokens';
+import { SETTINGS_CONTENT_FRAME } from '@/theme/layout';
 import { foregroundColor } from '@/theme/appearance';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
@@ -211,7 +212,7 @@ export function PresetEditor({ preset, songs, busy, error, onCancel, onSave }: P
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, paddingHorizontal: 22 },
+  screen: { flex: 1, ...SETTINGS_CONTENT_FRAME },
   headingRow: {
     flexDirection: 'row',
     alignItems: 'center',

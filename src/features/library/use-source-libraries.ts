@@ -49,6 +49,7 @@ export function useSourceLibraries(enabled = true, sourceOverride?: MusicSourceF
   const preferredSource = useLocalMusicStore((state) => state.source);
   const states = useProviderStates();
   const source = sourceOverride ?? preferredSource;
+  const providerSignature = musicProviders.map((provider) => provider.id).join('\u001e');
   const connectionKey = states
     .map(
       (state) =>
@@ -56,7 +57,10 @@ export function useSourceLibraries(enabled = true, sourceOverride?: MusicSourceF
     )
     .join('\u001e');
   const accountKey = states
-    .filter((_, index) => source === 'all' || source === musicProviders[index].id)
+    .filter((_state, index) => {
+      const provider = musicProviders[index];
+      return !!provider && (source === 'all' || source === provider.id);
+    })
     .map(
       (state, index) =>
         `${index}:${state.ready ? 1 : 0}:${state.connected ? 1 : 0}:${state.scope}:${state.generation}:${selectionToken(state.selection)}`,
@@ -66,21 +70,30 @@ export function useSourceLibraries(enabled = true, sourceOverride?: MusicSourceF
     if (enabled) {
       return acquireProviderLibraries(source);
     }
-  }, [enabled, source, connectionKey]);
-  const selectLibraries = useMemo(() => createSourceLibrarySelection(musicProviders), []);
-  const libraries = selectLibraries(states, source);
-  const selected = states.filter(
-    (state, index) =>
-      musicProviders[index].catalog === 'stored' &&
-      (source === 'all' || source === musicProviders[index].id),
+  }, [enabled, source, connectionKey, providerSignature]);
+  const selectLibraries = useMemo(
+    () => createSourceLibrarySelection(musicProviders),
+    // Re-create selector whenever dynamic providers are registered/removed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [providerSignature],
   );
+  const libraries = selectLibraries(states, source);
+  const selected = states.filter((_state, index) => {
+    const provider = musicProviders[index];
+    return (
+      !!provider &&
+      provider.catalog === 'stored' &&
+      (source === 'all' || source === provider.id)
+    );
+  });
   return {
     preferredSource,
     accountKey,
     libraries,
-    ready: states.some(
-      (state, index) => (source === 'all' || source === musicProviders[index].id) && state.ready,
-    ),
+    ready: states.some((state, index) => {
+      const provider = musicProviders[index];
+      return !!provider && (source === 'all' || source === provider.id) && state.ready;
+    }),
     error: selected
       .map((state) => state.error)
       .filter(Boolean)

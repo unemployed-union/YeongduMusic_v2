@@ -9,9 +9,11 @@ import { LyricsTranslationControls } from './lyrics-translation-controls';
 export function LyricsTimingControls({
   timing,
   translation,
+  bottomSpacing = 7,
 }: {
   timing: ReturnType<typeof useLyricTiming>;
   translation?: ReturnType<typeof useLyricsTranslation>;
+  bottomSpacing?: number;
 }) {
   const [expanded, setExpanded] = useState(false);
   const disabled =
@@ -99,11 +101,12 @@ export function LyricsTimingControls({
         translation={translation}
         trailingAction={toggle}
         trailingContent={details}
+        bottomSpacing={bottomSpacing}
       />
     );
   }
   return (
-    <View style={styles.body}>
+    <View style={[styles.body, { marginBottom: bottomSpacing }]}>
       {toggle}
       {details}
     </View>

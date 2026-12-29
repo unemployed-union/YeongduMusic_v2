@@ -66,7 +66,13 @@ export default function LegacyTabsLayout() {
         return (
           <View style={[styles.content, { flexDirection: 'row' }]}>
             <TabMenuSelection navigation={navigation} />
-            {sidebar && <TabletSidebar active={info.active} width={workspace.sidebarWidth} />}
+            {sidebar && (
+              <TabletSidebar
+                active={info.active}
+                width={workspace.sidebarWidth}
+                canGoBack={info.isDetail}
+              />
+            )}
             <ContentTransition enabled={sidebar} transitionKey={info.transitionKey}>
               {sidebar && <ContentTitleBar title={info.title} />}
               {children}

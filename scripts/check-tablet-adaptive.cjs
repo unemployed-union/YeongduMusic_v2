@@ -94,32 +94,124 @@ assert.equal(layout.sheetLayout(1280, 800, true).maxWidth, layout.LAYOUT_MAX_WID
 assert.equal(layout.sheetLayout(800, 1280, true).pickerHeight, 640);
 
 // 3. Player layout bounds across device matrix.
+const phonePortraitPlayer = layout.playerLayout(390, 844, safe, 1);
+assert.equal(phonePortraitPlayer.split, false);
+assert.equal(phonePortraitPlayer.tabletScale, false);
+assert.equal(phonePortraitPlayer.controlsMaxWidth, layout.LAYOUT_MAX_WIDTH.playerControls);
+
 const portraitTabPlayer = layout.playerLayout(800, 1280, safe, 1);
 assert.equal(portraitTabPlayer.split, false);
+assert.equal(portraitTabPlayer.tabletScale, false);
 assert(portraitTabPlayer.primaryWidth <= 480);
 assert(portraitTabPlayer.artworkSize <= 400);
 
+// Real Galaxy Tab S10+ landscape (2800x1752 @ 280dpi -> 1600x1001dp, top inset 34dp, bottom 0dp).
+const tabS10RealInsets = { top: 34, bottom: 0, left: 0, right: 0 };
+const tabS10RealPlayer = layout.playerLayout(1600, 1001, tabS10RealInsets, 1);
+assert.equal(tabS10RealPlayer.split, true);
+assert.equal(tabS10RealPlayer.tabletScale, true);
+assert.equal(tabS10RealPlayer.contentWidth, layout.LAYOUT_MAX_WIDTH.playerContent);
+assert.equal(tabS10RealPlayer.toolbarTopInset, 12);
+assert.equal(tabS10RealPlayer.bodyTopPadding, 26);
+assert.equal(tabS10RealPlayer.bodyBottomPadding, 82);
+assert.equal(
+  tabS10RealPlayer.toolbarTopInset + 44 + tabS10RealPlayer.bodyTopPadding,
+  tabS10RealPlayer.bodyBottomPadding,
+  'Safe Area top margin (toolbar + bodyTopPadding) equals bottom margin',
+);
+assert.equal(tabS10RealPlayer.sharedContentHeight, 803);
+assert.equal(tabS10RealPlayer.gap, 96);
+assert.equal(tabS10RealPlayer.artworkSize, 549);
+assert.equal(tabS10RealPlayer.primaryPaneWidth, tabS10RealPlayer.primaryColumnWidth);
+assert.equal(tabS10RealPlayer.primaryColumnWidth, tabS10RealPlayer.artworkSize);
+assert.equal(
+  tabS10RealPlayer.splitGroupWidth,
+  tabS10RealPlayer.primaryColumnWidth + tabS10RealPlayer.gap + tabS10RealPlayer.secondaryPaneWidth,
+);
+assert.equal(
+  (1600 - tabS10RealPlayer.splitGroupWidth) / 2,
+  137.5,
+  'Galaxy Tab S10+ horizontal outer margins are symmetric',
+);
+assert.equal(tabS10RealPlayer.secondaryVerticalInset, tabS10RealPlayer.bodyBottomPadding);
+assert(tabS10RealPlayer.controlsMaxWidth <= layout.LAYOUT_MAX_WIDTH.playerControlsTablet);
+
+// Full tablet landscape matrix preserves Safe Area vertical and horizontal symmetry.
+for (const [w, h, ins] of [
+  [1400, 876, safe],
+  [1280, 800, safe],
+  [1194, 834, safe],
+  [1366, 1024, safe],
+  [1920, 1080, safe],
+  [960, 600, safe],
+  [760, 560, safe],
+  [1600, 1001, { top: 34, bottom: 0, left: 44, right: 0 }],
+]) {
+  const res = layout.playerLayout(w, h, ins, 1);
+  assert.equal(res.split, true, `${w}x${h} should split`);
+  assert.equal(
+    res.splitGroupWidth,
+    res.primaryColumnWidth + res.gap + res.secondaryPaneWidth,
+    `${w}x${h} splitGroupWidth must equal exact visible sum`,
+  );
+  assert(res.splitGroupWidth <= res.contentWidth, `${w}x${h} splitGroupWidth fits contentWidth`);
+  if (h - ins.top - ins.bottom >= 640) {
+    assert.equal(
+      res.toolbarTopInset + 44 + res.bodyTopPadding,
+      res.bodyBottomPadding,
+      `${w}x${h} Safe Area vertical margins must match`,
+    );
+    assert(res.sharedContentHeight > 0 && res.artworkSize >= 320, `${w}x${h} artwork=${res.artworkSize}`);
+  }
+}
+
 const tabS10LandscapePlayer = layout.playerLayout(1280, 800, safe, 1);
 assert.equal(tabS10LandscapePlayer.split, true);
-assert(tabS10LandscapePlayer.primaryWidth <= 440);
-assert(tabS10LandscapePlayer.artworkSize <= 360);
-assert(tabS10LandscapePlayer.stageArtworkSize >= 320 && tabS10LandscapePlayer.stageArtworkSize <= 400);
+assert.equal(tabS10LandscapePlayer.tabletScale, true);
+assert.equal(tabS10LandscapePlayer.primaryColumnWidth <= layout.LAYOUT_MAX_WIDTH.playerPrimarySplit, true);
+assert(tabS10LandscapePlayer.artworkSize >= 350 && tabS10LandscapePlayer.artworkSize <= 600);
+assert(tabS10LandscapePlayer.stageArtworkSize >= 380 && tabS10LandscapePlayer.stageArtworkSize <= 560);
+
+const tabS10ScaledPlayer = layout.playerLayout(1400, 876, safe, 1);
+assert.equal(tabS10ScaledPlayer.split, true);
+assert.equal(tabS10ScaledPlayer.tabletScale, true);
+assert(tabS10ScaledPlayer.artworkSize >= 420 && tabS10ScaledPlayer.artworkSize <= 600);
+
+const ipad11LandscapePlayer = layout.playerLayout(1194, 834, safe, 1);
+assert.equal(ipad11LandscapePlayer.split, true);
+assert(ipad11LandscapePlayer.artworkSize >= 380 && ipad11LandscapePlayer.artworkSize <= 600);
 
 const ipad13LandscapePlayer = layout.playerLayout(1366, 1024, safe, 1);
 assert.equal(ipad13LandscapePlayer.split, true);
-assert(ipad13LandscapePlayer.contentWidth <= layout.LAYOUT_MAX_WIDTH.playerContent);
-assert(ipad13LandscapePlayer.artworkSize <= 360);
+assert.equal(ipad13LandscapePlayer.contentWidth <= layout.LAYOUT_MAX_WIDTH.playerContent, true);
+assert(ipad13LandscapePlayer.artworkSize >= 500 && ipad13LandscapePlayer.artworkSize <= 600);
+
+const smallTabLandscapePlayer = layout.playerLayout(960, 600, safe, 1);
+assert.equal(smallTabLandscapePlayer.split, true);
+assert.equal(smallTabLandscapePlayer.tabletScale, false);
+assert(smallTabLandscapePlayer.artworkSize >= 200);
+
+const splitScreenLandscapePlayer = layout.playerLayout(760, 560, safe, 1);
+assert.equal(splitScreenLandscapePlayer.split, true);
+assert.equal(splitScreenLandscapePlayer.tabletScale, false);
+assert(splitScreenLandscapePlayer.artworkSize >= 150);
+
+const phoneLandscapePlayer = layout.playerLayout(844, 390, { top: 0, bottom: 21, left: 47, right: 47 }, 1);
+assert.equal(phoneLandscapePlayer.split, true);
+assert.equal(phoneLandscapePlayer.compact, true);
+assert(phoneLandscapePlayer.sharedContentHeight > 0 && phoneLandscapePlayer.artworkSize >= 96);
 
 const dexPlayer = layout.playerLayout(1920, 1080, safe, 1);
 assert.equal(dexPlayer.split, true);
 assert.equal(dexPlayer.contentWidth, layout.LAYOUT_MAX_WIDTH.playerContent);
-assert(dexPlayer.artworkSize <= 360);
+assert.equal(dexPlayer.artworkSize, layout.LAYOUT_MAX_WIDTH.playerPrimarySplit);
 
 // Large font scale shrinks artwork and disables detail split.
 assert(
   layout.playerLayout(1280, 800, safe, 2).artworkSize <
     layout.playerLayout(1280, 800, safe, 1).artworkSize,
 );
+assert.equal(layout.playerLayout(1600, 1001, tabS10RealInsets, 1.5).tabletScale, false);
 assert.equal(layout.detailSplitLayout(1032, 800, 1).split, true);
 assert.equal(layout.detailSplitLayout(1032, 800, 1.6).split, false);
 assert.equal(layout.detailSplitLayout(390, 844, 1).split, false);
@@ -289,6 +381,25 @@ const transportTree = transport({
   onCycleRepeat() {},
 });
 assert.equal(flatten(transportTree.props.style).maxWidth, 380);
+const tabletTransportTree = transport({
+  width: 560,
+  playing: true,
+  buffering: false,
+  shuffle: false,
+  repeat: 'off',
+  colors: { accent: '#FFFFFF', onAccent: '#000000' },
+  glass: { enabled: false },
+  split: true,
+  tabletScale: true,
+  maxWidth: 480,
+  onToggleShuffle() {},
+  onCycleRepeat() {},
+});
+assert.equal(flatten(tabletTransportTree.props.style).maxWidth, 480);
+const tabletPlayButton = findByLabel(tabletTransportTree, '일시정지');
+assert.equal(flatten(tabletPlayButton.props.style).width, 76);
+assert.equal(flatten(tabletPlayButton.props.style).height, 76);
+assert.equal(flatten(tabletPlayButton.props.style).flexShrink, 0);
 
 let playerDims = { width: 1280, height: 800, fontScale: 1 };
 let cursor = 0;
@@ -390,19 +501,153 @@ const renderPlayer = (props = {}) => {
   return expandPlayer(PlayerScreen(props));
 };
 let playerTree = renderPlayer();
-assert.equal(nodes(playerTree).filter((node) => node.type === 'LyricsPanel').length, 1);
+const tabS10Layout = layout.playerLayout(1280, 800, safe, 1);
+const bodyNode = nodes(playerTree).find(
+  (node) =>
+    flatten(node.props?.style).flexDirection === 'row' &&
+    flatten(node.props?.style).paddingTop === tabS10Layout.bodyTopPadding &&
+    flatten(node.props?.style).paddingBottom === tabS10Layout.bodyBottomPadding,
+);
+assert(bodyNode, 'Split body applies toolbar-aware symmetric Safe Area margins');
+assert.equal(
+  flatten(bodyNode.props.style).width,
+  tabS10Layout.splitGroupWidth,
+  'Split body sizes to exact visible splitGroupWidth for symmetric horizontal margins',
+);
+const lyricsNode = nodes(playerTree).find((node) => node.type === 'LyricsPanel');
+assert(lyricsNode, 'Split landscape renders LyricsPanel');
+assert.equal(lyricsNode.props.split, true);
+assert.equal(lyricsNode.props.verticalInset, undefined, 'Split LyricsPanel delegates outer inset to body');
+const leftPaneNode = nodes(playerTree).find(
+  (node) => flatten(node.props?.style).width === tabS10Layout.primaryPaneWidth && node.props?.children?.type === 'View',
+);
+assert(leftPaneNode, 'Normal tablet left pane renders a plain View without clipping ScrollView');
+const leftColumnNode = nodes(leftPaneNode).find(
+  (node) =>
+    flatten(node.props?.style).width === tabS10Layout.primaryColumnWidth &&
+    flatten(node.props?.style).justifyContent === 'space-between',
+);
+assert(leftColumnNode, 'Left column anchors art top and controls bottom via space-between');
 assert.equal(nodes(playerTree).filter((node) => node.type === 'Artwork').length, 1);
+// Compact landscape falls back to ScrollView to prevent overflow.
+playerDims = { width: 844, height: 390, fontScale: 1 };
+const compactLandscapeTree = renderPlayer();
+const compactLeftPane = nodes(compactLandscapeTree).find(
+  (node) =>
+    flatten(node.props?.style).width === layout.playerLayout(844, 390, safe, 1).primaryPaneWidth &&
+    node.props?.children?.type === 'ScrollView',
+);
+assert(compactLeftPane, 'Compact landscape wraps left column in ScrollView');
+playerDims = { width: 1280, height: 800, fontScale: 1 };
+playerTree = renderPlayer();
 findByLabel(playerTree, '가사 보기').props.onPress();
 playerTree = renderPlayer();
 assert.equal(nodes(playerTree).filter((node) => node.type === 'LyricsPanel').length, 0, 'Focused stage hides the secondary panel');
 assert.equal(nodes(playerTree).filter((node) => node.type === 'Artwork').length, 1);
 assert.equal(
   nodes(playerTree).find((node) => node.type === 'Artwork').props.size,
-  layout.playerLayout(1280, 800, safe, 1).stageArtworkSize,
+  tabS10Layout.stageArtworkSize,
 );
+const focusedBodyNode = nodes(playerTree).find(
+  (node) =>
+    flatten(node.props?.style).flexDirection === 'row' &&
+    flatten(node.props?.style).width === tabS10Layout.contentWidth,
+);
+assert(focusedBodyNode, 'Focused stage uses full contentWidth');
 findByLabel(playerTree, '대기열').props.onPress();
 playerTree = renderPlayer();
-assert.equal(nodes(playerTree).filter((node) => node.type === 'PlayerQueue').length, 1);
+const queueNode = nodes(playerTree).find((node) => node.type === 'PlayerQueue');
+assert(queueNode, 'Split landscape renders PlayerQueue');
+assert.equal(queueNode.props.split, true);
+assert.equal(queueNode.props.verticalInset, undefined, 'Split PlayerQueue delegates outer inset to body');
+
+// LyricsPanel symmetric vertical inset verification.
+const { LyricsPanel } = loadSource('src/features/lyrics/lyrics-panel.tsx', {
+  react: {
+    memo: (fn) => fn,
+    useCallback: (fn) => fn,
+    useEffect() {},
+    useMemo: (fn) => fn(),
+    useRef: (initial) => ({ current: initial }),
+    useState: (initial) => [initial, () => {}],
+  },
+  'react/jsx-runtime': { jsx, jsxs: jsx },
+  'react-native': {
+    ActivityIndicator: 'Spinner',
+    FlatList: 'FlatList',
+    Pressable: 'Button',
+    StyleSheet: { create: (value) => value },
+    View: 'View',
+  },
+  'react-native-reanimated': {
+    createAnimatedComponent: (comp) => comp,
+    Easing: { inOut: () => ({}), quad: {} },
+    useAnimatedStyle: () => ({}),
+    useSharedValue: (v) => ({ get: () => v, set() {} }),
+    withTiming: (v) => v,
+  },
+  '@expo/vector-icons/Ionicons': { __esModule: true, default: 'Icon' },
+  '@/components/text': { Text: 'Text' },
+  '@/theme/typography': { japaneseMetadataLocale: () => undefined },
+  './lyrics-edge-fade': { LyricsEdgeFade: 'LyricsEdgeFade' },
+  './use-active-lyric-index': { useActiveLyricIndex: () => 0 },
+  './use-lyric-scroll': {
+    useLyricScroll: () => ({
+      listRef: { current: null },
+      following: true,
+      resume() {},
+      CellRenderer: 'CellRenderer',
+      onScroll() {},
+      onLayout() {},
+      onContentSizeChange() {},
+      onScrollBeginDrag() {},
+      onScrollToIndexFailed() {},
+    }),
+  },
+  './use-lyrics': {
+    useLyrics: () => ({
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      isRefetchError: false,
+      data: { kind: 'synced', provider: 'lrclib', lines: [{ id: '1', time: 0, text: 'line' }] },
+      refetch: async () => {},
+    }),
+  },
+  './use-lyrics-translation': {
+    useLyricsTranslation: () => ({ enabled: false, shown: false }),
+  },
+  './lyrics-translation-controls': { LyricsTranslationControls: 'LyricsTranslationControls' },
+  './lyrics-timing-controls': { LyricsTimingControls: 'LyricsTimingControls' },
+  './lyrics-source-control': { LyricsSourceControl: 'LyricsSourceControl' },
+  '@/services/music-providers/registry': { providerForSong: () => ({}) },
+  './use-lyric-timing': { useLyricTiming: () => ({ key: 't', offsetMs: 0 }) },
+  './timing': { lyricPlaybackTime: (t) => t },
+  '@/services/haptics': { playHaptic() {} },
+  '@/stores/playback': { usePlaybackStore },
+  '@/services/playback/controller': { seek: async () => {} },
+});
+const lyricsPanelTree = LyricsPanel({
+  song: firstSong,
+  source: 'auto',
+  onSourceChange() {},
+  split: true,
+  largeText: true,
+  maxWidth: 680,
+});
+assert.equal(flatten(lyricsPanelTree.props.style).paddingTop, 0);
+assert.equal(flatten(lyricsPanelTree.props.style).paddingBottom, 0);
+assert.equal(flatten(lyricsPanelTree.props.style).maxWidth, 680);
+const portraitLyricsPanelTree = LyricsPanel({
+  song: firstSong,
+  source: 'auto',
+  onSourceChange() {},
+  split: false,
+  verticalInset: 24,
+  maxWidth: 620,
+});
+assert.equal(flatten(portraitLyricsPanelTree.props.style).paddingTop, 24);
+assert.equal(flatten(portraitLyricsPanelTree.props.style).paddingBottom, 24);
 
 // 6. PlaylistSheet centered modal on tablets vs full-width bottom sheet on phone.
 let sheetDims = { width: 800, height: 1280, fontScale: 1 };

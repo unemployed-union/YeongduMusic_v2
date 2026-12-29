@@ -14,19 +14,41 @@ type Props = {
   highlight: string;
   menu: 'playback' | 'details' | null;
   onOpenMenu(menu: 'playback' | 'details'): void;
+  split?: boolean;
+  tabletScale?: boolean;
 };
-export function PlayerSongDetails({ song, artist, highlight, menu, onOpenMenu }: Props) {
+export function PlayerSongDetails({
+  song,
+  artist,
+  highlight,
+  menu,
+  onOpenMenu,
+  split = false,
+  tabletScale = false,
+}: Props) {
   const ios = Platform.OS === 'ios';
   const { fontScale } = useWindowDimensions();
   const largeText = ios && fontScale >= 1.3;
+  let containerStyle: { paddingTop: number; marginBottom: number };
+  if (split) {
+    containerStyle = { paddingTop: 0, marginBottom: tabletScale ? 8 : 5 };
+  } else {
+    containerStyle = { paddingTop: 14, marginBottom: 5 };
+  }
+  const titleStyle = tabletScale
+    ? [styles.title, { fontSize: 27, lineHeight: 33, letterSpacing: -0.7 }]
+    : styles.title;
+  const artistStyle = tabletScale ? [styles.artist, { fontSize: 19, lineHeight: 24 }] : styles.artist;
+  const actionIconSize = tabletScale ? 28 : 26;
+  const favoriteIconSize = tabletScale ? 26 : 23;
   return (
-    <View style={{ paddingTop: 14, marginBottom: 5 }}>
+    <View style={containerStyle}>
       <View style={[styles.identity, { marginBottom: 0 }]}>
         <View style={{ flex: 1 }}>
           {largeText ? (
             <Text
               numberOfLines={2}
-              style={styles.title}
+              style={titleStyle}
               musicTitle
               textLocale={japaneseMetadataLocale(song.artist, song.albumArtist, song.album)}
             >
@@ -37,7 +59,7 @@ export function PlayerSongDetails({ song, artist, highlight, menu, onOpenMenu }:
               key={song.id + song.title}
               text={song.title}
               textLocale={japaneseMetadataLocale(song.artist, song.albumArtist, song.album)}
-              style={styles.title}
+              style={titleStyle}
               fadeEdges
             />
           )}
@@ -51,7 +73,7 @@ export function PlayerSongDetails({ song, artist, highlight, menu, onOpenMenu }:
           >
             <Text
               numberOfLines={largeText ? 2 : 1}
-              style={styles.artist}
+              style={artistStyle}
               musicMetadata
               textLocale={japaneseMetadataLocale(song.albumArtist)}
             >
@@ -59,7 +81,14 @@ export function PlayerSongDetails({ song, artist, highlight, menu, onOpenMenu }:
             </Text>
           </Pressable>
         </View>
-        <FavoriteButton key={song.id} song={song} location="player" accentColor={highlight} dark />
+        <FavoriteButton
+          key={song.id}
+          song={song}
+          location="player"
+          accentColor={highlight}
+          dark
+          iconSize={favoriteIconSize}
+        />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="재생 메뉴 열기"
@@ -69,7 +98,7 @@ export function PlayerSongDetails({ song, artist, highlight, menu, onOpenMenu }:
         >
           <Ionicons
             name={ios ? 'ellipsis-horizontal' : 'ellipsis-horizontal-circle'}
-            size={26}
+            size={actionIconSize}
             color="#FFFFFFBB"
           />
         </Pressable>

@@ -48,6 +48,16 @@ export default function PlaybackSettingsScreen() {
           <LoudnessSettings />
         </SettingsSection>
       )}
+      {!isIosSystemSettingsAvailable && (
+        <SettingsNativeContent>
+          <StreamingQualitySettings />
+        </SettingsNativeContent>
+      )}
+      {!isIosSystemSettingsAvailable && (
+        <SettingsNativeContent>
+          <PlaybackOptionsSettings />
+        </SettingsNativeContent>
+      )}
       <SettingsSection title="색상" description="앱에서 사용할 색상을 선택할 수 있습니다.">
         <SettingsLink
           title="색상 설정"
@@ -79,12 +89,6 @@ export default function PlaybackSettingsScreen() {
       >
         <LyricsTranslationSettings />
       </SettingsSection>
-      {!isIosSystemSettingsAvailable && (
-        <SettingsNativeContent>
-          <StreamingQualitySettings />
-          <PlaybackOptionsSettings />
-        </SettingsNativeContent>
-      )}
     </SettingsPage>
   );
 }

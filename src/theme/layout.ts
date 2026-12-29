@@ -9,16 +9,17 @@ export const LAYOUT_MAX_WIDTH = {
   search: 960,
   detail: 1160,
   reading: 840,
-  overview: 1160,
+  overview: 1240,
   form: 520,
   miniPlayer: 720,
   sheet: 560,
   wideSheet: 680,
-  playerContent: 1240,
-  playerPrimarySplit: 440,
+  playerContent: 1480,
+  playerPrimarySplit: 600,
   playerPrimaryPortrait: 480,
   playerControls: 380,
-  playerSecondary: 620,
+  playerControlsTablet: 480,
+  playerSecondary: 680,
 } as const;
 
 type Insets = { top: number; bottom: number; left: number; right: number };
@@ -34,6 +35,29 @@ export function windowSizeClass(width: number): WindowSizeClass {
     return 'medium';
   }
   return 'compact';
+}
+
+export const SETTINGS_CONTENT_HORIZONTAL_PADDING = 22;
+
+export const SETTINGS_CONTENT_FRAME = {
+  width: '100%' as const,
+  maxWidth: LAYOUT_MAX_WIDTH.reading,
+  alignSelf: 'center' as const,
+  paddingHorizontal: SETTINGS_CONTENT_HORIZONTAL_PADDING,
+};
+
+export function settingsLayout(contentWidth: number) {
+  const maxWidth = LAYOUT_MAX_WIDTH.reading;
+  const availableWidth = Math.min(maxWidth, Math.max(0, contentWidth));
+
+  return {
+    frameMaxWidth: maxWidth,
+    readingMaxWidth: maxWidth,
+    availableWidth,
+    horizontalPadding: SETTINGS_CONTENT_HORIZONTAL_PADDING,
+    sectionGap: 24,
+    columns: 1 as const,
+  };
 }
 
 export function workspaceLayout(width: number, height = 800, fontScale = 1) {
@@ -121,6 +145,92 @@ export function playlistGrid(width: number, contentInset = 22) {
   };
 }
 
+function splitPlayerLayout(
+  width: number,
+  height: number,
+  left: number,
+  right: number,
+  top: number,
+  bottom: number,
+  padding: number,
+  safeFontScale: number,
+) {
+  const contentWidth = Math.max(
+    0,
+    Math.min(LAYOUT_MAX_WIDTH.playerContent, width - left - right - padding * 2),
+  );
+  const gap = Math.round(Math.min(96, Math.max(28, contentWidth * 0.065)));
+  const primaryBudget = Math.round((contentWidth - gap) * 0.48);
+
+  // Measure against the full Safe Area height so top (toolbar + bodyTopPadding)
+  // matches bottom (bodyBottomPadding) on tablets instead of shifting downward.
+  const safeHeight = Math.max(0, height - top - bottom);
+  const toolbarTopInset = safeHeight >= 640 ? 12 : 8;
+  const toolbarHeight = 44;
+  const toolbarZone = toolbarTopInset + toolbarHeight;
+  const availableHeight = Math.max(0, safeHeight - toolbarZone);
+
+  let bodyTopPadding: number;
+  let bodyBottomPadding: number;
+  if (safeHeight >= 640) {
+    const minToolbarGap = safeHeight >= 860 ? 24 : 16;
+    const symmetricOuterMargin = Math.round(
+      Math.max(toolbarZone + minToolbarGap, Math.min(92, safeHeight * 0.085)),
+    );
+    bodyTopPadding = symmetricOuterMargin - toolbarZone;
+    bodyBottomPadding = symmetricOuterMargin;
+  } else {
+    bodyTopPadding = Math.round(Math.max(10, Math.min(16, safeHeight * 0.025)));
+    bodyBottomPadding = Math.round(Math.max(16, Math.min(toolbarZone + 12, safeHeight * 0.06)));
+  }
+
+  const sharedContentHeight = Math.max(0, availableHeight - bodyTopPadding - bodyBottomPadding);
+  const tabletScale = contentWidth >= 960 && availableHeight >= 600 && safeFontScale < 1.3;
+  const estimatedControlsHeight = tabletScale ? 232 : 216 * safeFontScale;
+  const artToControlsMinGap = tabletScale ? 22 : 16;
+  const maxArtWidth = Math.min(LAYOUT_MAX_WIDTH.playerPrimarySplit, Math.max(180, primaryBudget));
+  const maxArtHeight = sharedContentHeight - estimatedControlsHeight - artToControlsMinGap;
+  const artworkSize = Math.round(Math.max(96, Math.min(maxArtWidth, maxArtHeight)));
+  const primaryColumnWidth = Math.round(
+    Math.min(primaryBudget, Math.max(artworkSize, Math.min(360, primaryBudget))),
+  );
+  const secondaryColumnWidth = Math.round(
+    Math.min(LAYOUT_MAX_WIDTH.playerSecondary, Math.max(0, contentWidth - primaryColumnWidth - gap)),
+  );
+  const splitGroupWidth = primaryColumnWidth + gap + secondaryColumnWidth;
+  const controlsMaxWidth = tabletScale
+    ? Math.min(LAYOUT_MAX_WIDTH.playerControlsTablet, primaryColumnWidth)
+    : Math.min(LAYOUT_MAX_WIDTH.playerControls, primaryColumnWidth);
+  const stageArtworkSize = Math.round(
+    Math.max(160, Math.min(560, (contentWidth - gap) * 0.46, sharedContentHeight)),
+  );
+
+  return {
+    padding,
+    contentWidth,
+    split: true,
+    gap,
+    primaryWidth: primaryColumnWidth,
+    primaryPaneWidth: primaryColumnWidth,
+    primaryColumnWidth,
+    secondaryPaneWidth: secondaryColumnWidth,
+    splitGroupWidth,
+    toolbarTopInset,
+    bodyTopPadding,
+    bodyBottomPadding,
+    safeOuterVerticalMargin: bodyBottomPadding,
+    sharedVerticalInset: bodyBottomPadding,
+    sharedContentHeight,
+    secondaryVerticalInset: bodyBottomPadding,
+    tabletScale,
+    artworkSize,
+    stageArtworkSize,
+    controlsMaxWidth,
+    secondaryMaxWidth: LAYOUT_MAX_WIDTH.playerSecondary,
+    compact: availableHeight < 480 * safeFontScale,
+  };
+}
+
 /** Use the current window, including split-screen resizing, rather than device type. */
 export function playerLayout(width: number, height: number, insets: Insets, fontScale = 1) {
   const left = insets.left ?? 0;
@@ -129,27 +239,35 @@ export function playerLayout(width: number, height: number, insets: Insets, font
   const bottom = insets.bottom ?? 0;
   const safeFontScale = Math.max(1, fontScale ?? 1);
 
-  let padding = 29;
-  if (width >= 900) {
-    padding = 40;
-  } else if (width >= 600) {
-    padding = 36;
+  const landscape = width > height;
+  let landscapePadding = 32;
+  if (width >= 1200) {
+    landscapePadding = 48;
+  } else if (width >= 900) {
+    landscapePadding = 40;
   }
 
+  let portraitPadding = 29;
+  if (width >= 900) {
+    portraitPadding = 40;
+  } else if (width >= 600) {
+    portraitPadding = 36;
+  }
+
+  const split = landscape && width - left - right - landscapePadding * 2 >= 600;
+  if (split) {
+    return splitPlayerLayout(width, height, left, right, top, bottom, landscapePadding, safeFontScale);
+  }
+
+  const padding = portraitPadding;
   const contentWidth = Math.max(
     0,
     Math.min(LAYOUT_MAX_WIDTH.playerContent, width - left - right - padding * 2),
   );
-  const split = width > height && contentWidth >= 600;
-  const gap = split ? Math.min(56, Math.max(24, contentWidth * 0.045)) : 0;
+  const gap = 0;
 
   let primaryWidth: number;
-  if (split) {
-    primaryWidth = Math.min(
-      LAYOUT_MAX_WIDTH.playerPrimarySplit,
-      Math.max(260, (contentWidth - gap) * 0.42),
-    );
-  } else if (width >= 600) {
+  if (width >= 600) {
     primaryWidth = Math.min(LAYOUT_MAX_WIDTH.playerPrimaryPortrait, contentWidth);
   } else {
     primaryWidth = Math.min(600, contentWidth);
@@ -158,13 +276,7 @@ export function playerLayout(width: number, height: number, insets: Insets, font
   const availableHeight = height - top - bottom - 84;
 
   let artworkSize: number;
-  if (split) {
-    const splitMaxArt = primaryWidth >= 340 ? primaryWidth - 36 : primaryWidth;
-    artworkSize = Math.max(
-      96,
-      Math.min(splitMaxArt, availableHeight - 285 * safeFontScale, 360),
-    );
-  } else if (width >= 600) {
+  if (width >= 600) {
     artworkSize = Math.max(
       96,
       Math.min(primaryWidth, height * 0.36, height - top - bottom - 360, 400),
@@ -187,6 +299,18 @@ export function playerLayout(width: number, height: number, insets: Insets, font
     split,
     gap,
     primaryWidth,
+    primaryPaneWidth: primaryWidth,
+    primaryColumnWidth: primaryWidth,
+    secondaryPaneWidth: contentWidth,
+    splitGroupWidth: primaryWidth,
+    toolbarTopInset: 8,
+    bodyTopPadding: 0,
+    bodyBottomPadding: 0,
+    safeOuterVerticalMargin: 16,
+    sharedVerticalInset: 16,
+    sharedContentHeight: availableHeight,
+    secondaryVerticalInset: 16,
+    tabletScale: false,
     artworkSize,
     stageArtworkSize,
     controlsMaxWidth: LAYOUT_MAX_WIDTH.playerControls,

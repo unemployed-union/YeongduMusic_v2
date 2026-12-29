@@ -4,6 +4,7 @@ import { useS3Store } from '@/stores/s3';
 import { useMyboxStore } from '@/stores/mybox';
 import { useGoogleDriveStore } from '@/stores/google-drive';
 import { useJellyfinStore } from '@/stores/jellyfin';
+import { useModuleStore } from '@/services/modules/module-manager';
 
 export default function CloudSettingsScreen() {
   const mode = useAuthStore((state) => state.mode);
@@ -12,6 +13,7 @@ export default function CloudSettingsScreen() {
   const myboxConnected = useMyboxStore((state) => !!state.connection);
   const driveConnected = useGoogleDriveStore((state) => !!state.account);
   const jellyfinConnected = useJellyfinStore((state) => !!state.connection);
+  const installedModuleCount = useModuleStore((state) => Object.keys(state.modules).length);
   let nasConnectionDescription: string;
   if (mode === 'mock') {
     nasConnectionDescription = '데모 모드 · NAS 연결 설정';
@@ -22,7 +24,10 @@ export default function CloudSettingsScreen() {
   }
   return (
     <SettingsPage>
-      <SettingsSection title="서비스" description="음악을 가져올 서버와 계정을 설정할 수 있습니다.">
+      <SettingsSection
+        title="서비스"
+        description="음악을 가져올 서버와 계정을 설정할 수 있습니다."
+      >
         <SettingsLink
           title="Synology"
           description={nasConnectionDescription}
@@ -73,6 +78,18 @@ export default function CloudSettingsScreen() {
           }
           icon="cloud-outline"
           href="/settings/cloud/mybox"
+        />
+      </SettingsSection>
+      <SettingsSection
+        title="확장 모듈"
+        description="앱 재빌드 없이 JSON 선언형 모듈 또는 외부 어댑터로 음악 소스를 추가할 수 있습니다."
+      >
+        <SettingsLink
+          title="확장 모듈"
+          badge={installedModuleCount > 0 ? `${installedModuleCount}개` : undefined}
+          description="모듈 설치, 권한 승인, 업데이트 및 Provider 인스턴스 관리"
+          icon="extension-puzzle-outline"
+          href="/settings/modules"
         />
       </SettingsSection>
     </SettingsPage>

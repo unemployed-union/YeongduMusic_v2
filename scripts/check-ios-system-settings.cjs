@@ -112,9 +112,13 @@ async function actualStores() {
 function checkMenus() {
   const jsx = (type, props) => ({ type, props });
   const nodes = tree => Array.isArray(tree) ? tree.flatMap(nodes) : tree && typeof tree === 'object' ? [tree, ...nodes(tree.props?.children)] : [];
+  const settingsNavigation = require('./test-source-loader.cjs').loadSource('src/features/settings/settings-navigation.ts', {
+    '@/theme/layout': require('./test-source-loader.cjs').loadSource('src/theme/layout.ts'),
+  });
   for (const available of [false, true]) {
     const mocks = { 'react/jsx-runtime': { jsx, jsxs: jsx }, react: { useEffect() {}, useState: initial => [initial, () => {}] },
       '@/features/settings/ios-system-settings': { isIosSystemSettingsAvailable: available }, '@/features/settings/ios-system-settings-link': { IosSystemSettingsLink: 'SystemLink' },
+      '@/features/settings/settings-navigation': settingsNavigation,
       '@/features/settings/settings-ui': { SettingsPage: 'Page', SettingsSection: 'Section', SettingsLink: 'Link' },
       '@/features/settings/version-settings': { VersionSettings: 'Version' }, '@/stores/hidden-feature-access': { useHiddenFeatureAccess: select => select({ ready: true, enabled: false }) },
       '@/components/toast-notice': { ToastNotice: 'Toast' }, '@/features/settings/theme-settings': { ThemeSettings: 'Theme' },

@@ -1,0 +1,36 @@
+{
+  "id": "example.adapter-template",
+  "name": "My External Adapter",
+  "description": "외부 Provider 어댑터 서버 템플릿",
+  "author": "Your Name",
+  "version": "1.0.0",
+  "sdkVersion": "^1.0.0",
+  "type": "external-adapter",
+  "entry": "",
+  "capabilities": {
+    "connect": true,
+    "songs": true,
+    "search": true,
+    "streaming": true
+  },
+  "permissions": {
+    "network": {
+      "allowedHosts": ["adapter.example.com"],
+      "allowLocalNetwork": true,
+      "allowHttp": true
+    },
+    "libraryRead": true,
+    "playback": true
+  },
+  "settings": [
+    {
+      "key": "adapterUrl",
+      "label": "어댑터 서버 주소",
+      "type": "url",
+      "required": true,
+      "placeholder": "https://adapter.example.com"
+    }
+  ],
+  "supportedPlatforms": ["ios", "android"],
+  "license": "MIT"
+}

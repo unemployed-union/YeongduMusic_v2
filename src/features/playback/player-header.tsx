@@ -28,7 +28,7 @@ export function PlayerHeader({
     queueColor = '#FFFFFF88';
   }
   return (
-    <View style={[styles.top, { width: width, alignSelf: 'center' }]}>
+    <View style={[styles.top, { width: width, alignSelf: 'center' }, split && { minHeight: 44 }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="플레이어 닫기"

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "baseUrlSetting": "baseUrl",
+  "endpoints": {
+    "health": { "request": { "endpoint": "/api/health", "method": "GET" } },
+    "songs": {
+      "request": { "endpoint": "/api/songs", "method": "GET" },
+      "pagination": { "mode": "offset", "offsetParam": "offset", "limitParam": "limit", "pageSize": 100 },
+      "response": {
+        "itemsPath": "items",
+        "totalPath": "total",
+        "fields": {
+          "id": { "path": "id", "type": "string" },
+          "title": { "path": "title", "type": "string" },
+          "artist": { "path": "artist", "default": "Unknown Artist", "type": "string" },
+          "album": { "path": "album", "default": "Singles", "type": "string" },
+          "duration": { "path": "duration", "default": 0, "type": "duration-sec" }
+        }
+      }
+    },
+    "playback": {
+      "playbackKind": "direct-audio",
+      "staticPlaybackTemplate": "/api/songs/{{$params.songId}}/stream"
+    }
+  }
+}

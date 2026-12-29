@@ -236,14 +236,22 @@ export function PlayerScreen({
   if (ios) {
     artworkRadius = 12;
   }
+  let artworkContainerStyle: (
+    | { minHeight?: number; flex?: number; marginBottom?: number }
+    | false
+  )[];
+  if (layout.split) {
+    artworkContainerStyle = [{ minHeight: artSize, flex: 0 }];
+  } else {
+    artworkContainerStyle = [{ minHeight: artSize + 24 }];
+  }
   const artworkPanel = song ? (
     <GestureDetector gesture={artworkGesture}>
       <View
         collapsable={false}
         style={[
           styles.artContainer,
-          { minHeight: artSize + 24 },
-          layout.split && { flex: 0 },
+          artworkContainerStyle,
           accessibleText && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
         ]}
       >
@@ -267,7 +275,9 @@ export function PlayerScreen({
   ) : null;
   const lyricsPanel = song ? (
     <LyricsPanel
-      largeText={layout.split && layout.contentWidth - layout.primaryWidth - layout.gap >= 480}
+      largeText={layout.split && layout.secondaryPaneWidth >= 480}
+      split={layout.split}
+      maxWidth={layout.split ? layout.secondaryMaxWidth : undefined}
       accentColor={controlColors.accent}
       highlightColor={controlColors.highlight}
       key={song.id}
@@ -281,22 +291,34 @@ export function PlayerScreen({
       queue={queue}
       index={index}
       controlColors={controlColors}
+      split={layout.split}
+      largeText={layout.split && layout.secondaryPaneWidth >= 480}
+      maxWidth={layout.split ? layout.secondaryMaxWidth : undefined}
       onSelect={(row) => {
         playHaptic('playback');
         void playQueue(queue, row, usePlaybackStore.getState().albumQueue);
       }}
     />
   );
+  let bottomStyle = null;
+  if (layout.split) {
+    bottomStyle = styles.splitBottom;
+  } else if (scrollArtwork) {
+    bottomStyle = styles.compactBottom;
+  }
+  const controlsBottomOffset = layout.split
+    ? insets.bottom + layout.bodyBottomPadding
+    : insets.bottom + 18;
   const playbackControls = song ? (
     <View
       ref={controlsRef}
       style={[
         styles.bottom,
         ios && styles.iosBottom,
-        (layout.split || scrollArtwork) && styles.compactBottom,
+        bottomStyle,
       ]}
       onLayout={(event) =>
-        setControlsTop(screenHeight - insets.bottom - 18 - event.nativeEvent.layout.height)
+        setControlsTop(screenHeight - controlsBottomOffset - event.nativeEvent.layout.height)
       }
     >
       <PlayerSongDetails
@@ -305,6 +327,8 @@ export function PlayerScreen({
         highlight={controlColors.highlight}
         menu={menu}
         onOpenMenu={openMenu}
+        split={layout.split}
+        tabletScale={layout.tabletScale}
       />
       <DownloadStatus dark />
       {error ? (
@@ -315,9 +339,10 @@ export function PlayerScreen({
       <PlayerProgress
         key={song.id}
         active={visible}
-        width={layout.primaryWidth}
+        width={layout.primaryColumnWidth}
         fallbackDuration={song.duration}
         accent={controlColors.accent}
+        tabletScale={layout.tabletScale}
       />
       {section?.enabled && section.end !== null && (
         <Pressable
@@ -332,7 +357,10 @@ export function PlayerScreen({
         </Pressable>
       )}
       <PlayerTransportControls
-        width={layout.primaryWidth}
+        width={layout.primaryColumnWidth}
+        maxWidth={layout.controlsMaxWidth}
+        split={layout.split}
+        tabletScale={layout.tabletScale}
         playing={playing}
         buffering={buffering}
         shuffle={shuffle}
@@ -354,10 +382,10 @@ export function PlayerScreen({
   } else if (focusedStage) {
     playerContent = (
       <View style={[styles.focusedStage, { gap: layout.gap }]}>
-        <View style={[styles.focusedArtColumn, { maxWidth: artSize + 24 }]}>
+        <View style={[styles.focusedArtColumn, { maxWidth: artSize }]}>
           {artworkPanel}
         </View>
-        <View style={[styles.focusedControlsColumn, { width: layout.primaryWidth }]}>
+        <View style={[styles.focusedControlsColumn, { width: layout.primaryColumnWidth }]}>
           {playbackControls}
         </View>
       </View>
@@ -369,17 +397,41 @@ export function PlayerScreen({
     } else {
       activePanel = lyricsPanel;
     }
+    const scrollPrimary =
+      layout.compact ||
+      accessibleText ||
+      fontScale > 1.25 ||
+      (Boolean(section?.enabled) && layout.sharedContentHeight < 520);
+    const primaryColumn = (
+      <View
+        style={[
+          styles.primarySplitColumn,
+          !scrollPrimary && { flex: 1 },
+          { width: layout.primaryColumnWidth },
+        ]}
+      >
+        {artworkPanel}
+        {playbackControls}
+      </View>
+    );
     playerContent = (
       <>
-        <ScrollView
-          style={{ width: layout.primaryWidth, flexGrow: 0, flexShrink: 0 }}
-          contentContainerStyle={[styles.primaryContent, { justifyContent: 'center' }]}
-          showsVerticalScrollIndicator={false}
-        >
-          {artworkPanel}
-          {playbackControls}
-        </ScrollView>
-        <View style={styles.secondary}>{activePanel}</View>
+        <View style={[styles.primaryPane, { width: layout.primaryPaneWidth }]}>
+          {scrollPrimary ? (
+            <ScrollView
+              style={styles.primaryScroll}
+              contentContainerStyle={styles.primarySplitScrollContent}
+              bounces={false}
+              overScrollMode="never"
+              showsVerticalScrollIndicator={false}
+            >
+              {primaryColumn}
+            </ScrollView>
+          ) : (
+            <View style={styles.primarySplitStatic}>{primaryColumn}</View>
+          )}
+        </View>
+        <View style={[styles.secondary, { width: layout.secondaryPaneWidth }]}>{activePanel}</View>
       </>
     );
   } else if (scrollArtwork && panel === 'artwork') {
@@ -412,18 +464,41 @@ export function PlayerScreen({
   let menuLeft: number | undefined;
   if (layout.split) {
     const contentOriginX = (width - layout.contentWidth + insets.left - insets.right) / 2;
-    const menuOffset = menu === 'details' ? 0 : Math.max(0, layout.primaryWidth - 300);
+    const menuOffset = menu === 'details' ? 0 : Math.max(0, layout.primaryColumnWidth - 300);
     if (focusedStage) {
-      const stageWidth = artSize + 24 + layout.gap + layout.primaryWidth;
+      const stageWidth = artSize + layout.gap + layout.primaryColumnWidth;
       const stageOffset = Math.max(0, (layout.contentWidth - stageWidth) / 2);
       menuLeft = Math.max(
         insets.left + layout.padding,
-        contentOriginX + stageOffset + artSize + 24 + layout.gap + menuOffset,
+        contentOriginX + stageOffset + artSize + layout.gap + menuOffset,
       );
     } else {
-      menuLeft = Math.max(insets.left + layout.padding, contentOriginX + menuOffset);
+      const groupOriginX = (width - layout.splitGroupWidth + insets.left - insets.right) / 2;
+      menuLeft = Math.max(
+        insets.left + layout.padding,
+        groupOriginX + menuOffset,
+      );
     }
   }
+  let bodyWidth = layout.primaryWidth;
+  if (showSplitSecondary) {
+    bodyWidth = layout.splitGroupWidth;
+  } else if (layout.split) {
+    bodyWidth = layout.contentWidth;
+  }
+  const screenPaddingStyle = layout.split
+    ? {
+        paddingTop: insets.top + layout.toolbarTopInset,
+        paddingBottom: insets.bottom,
+        paddingLeft: insets.left + layout.padding,
+        paddingRight: insets.right + layout.padding,
+      }
+    : {
+        paddingTop: insets.top + 8,
+        paddingBottom: insets.bottom + 18,
+        paddingLeft: insets.left + layout.padding,
+        paddingRight: insets.right + layout.padding,
+      };
   return (
     <Animated.View style={[styles.player, animatedStyle]}>
       <BlurTargetView ref={menuBlurTarget} collapsable={false} style={styles.player}>
@@ -432,15 +507,7 @@ export function PlayerScreen({
           onLayout={(event) => setScreenHeight(event.nativeEvent.layout.height)}
           accessibilityElementsHidden={menuOpen}
           importantForAccessibility={menuOpen ? 'no-hide-descendants' : 'auto'}
-          style={[
-            styles.screen,
-            {
-              paddingTop: insets.top + 8,
-              paddingBottom: insets.bottom + 18,
-              paddingLeft: insets.left + layout.padding,
-              paddingRight: insets.right + layout.padding,
-            },
-          ]}
+          style={[styles.screen, screenPaddingStyle]}
         >
           <StatusBar style="light" />
           <PlayerHeader
@@ -479,8 +546,13 @@ export function PlayerScreen({
           <View
             style={[
               styles.body,
-              { width: layout.split ? layout.contentWidth : layout.primaryWidth },
-              layout.split && { flexDirection: 'row', gap: layout.gap },
+              { width: bodyWidth },
+              layout.split && {
+                flexDirection: 'row',
+                gap: layout.gap,
+                paddingTop: layout.bodyTopPadding,
+                paddingBottom: layout.bodyBottomPadding,
+              },
             ]}
           >
             {playerContent}

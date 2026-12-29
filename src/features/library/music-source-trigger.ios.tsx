@@ -27,7 +27,14 @@ export function MusicSourceTrigger({ selected, label, busy, onPress }: MusicSour
         ]}
       >
         <HStack spacing={6}>
-          <Image systemName={SOURCE_SYMBOLS[selected]} size={18} />
+          <Image
+            systemName={
+              selected in SOURCE_SYMBOLS
+                ? SOURCE_SYMBOLS[selected as keyof typeof SOURCE_SYMBOLS]
+                : 'puzzlepiece.extension'
+            }
+            size={18}
+          />
           <Text modifiers={[lineLimit(1)]}>{label}</Text>
           <Image systemName="chevron.down" size={12} />
           {busy && <ProgressView />}

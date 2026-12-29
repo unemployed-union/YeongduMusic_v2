@@ -19,7 +19,7 @@ export function providerLibraryKey(provider: MusicProvider): string {
           : null,
       )
       .filter((id): id is string => id !== null);
-  } else if (provider.id === 'jellyfin') {
+  } else if (provider.id === 'jellyfin' || provider.id.startsWith('module:')) {
     selection = state.selection ?? null;
   } else if (
     provider.id === 's3' &&

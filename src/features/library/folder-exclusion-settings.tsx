@@ -58,6 +58,7 @@ export function FolderExclusionSettings() {
         <Ionicons name="chevron-forward" size={19} color={colors.muted} />
       </Pressable>
       <PlaylistSheet
+        wide
         title="기기 음악 제외 폴더"
         visible={open}
         onClose={() => setOpen(false)}

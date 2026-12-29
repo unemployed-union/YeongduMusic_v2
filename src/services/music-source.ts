@@ -20,6 +20,9 @@ export const musicSourceLabels = {
   jellyfin: 'Jellyfin (베타)',
 } as const;
 
+export const isDynamicProviderId = (value: string | undefined): value is `module:${string}` =>
+  typeof value === 'string' && value.startsWith('module:');
+
 export const musicSourceIcons = {
   all: 'musical-notes-outline',
   nas: 'server-outline',
@@ -29,3 +32,17 @@ export const musicSourceIcons = {
   mybox: 'cloud-outline',
   jellyfin: 'musical-note-outline',
 } as const;
+
+export function fallbackMusicSourceLabel(source: string): string {
+  if (source in musicSourceLabels) {
+    return musicSourceLabels[source as keyof typeof musicSourceLabels];
+  }
+  return source.startsWith('module:') ? source.slice('module:'.length) : source;
+}
+
+export function fallbackMusicSourceIcon(source: string): string {
+  if (source in musicSourceIcons) {
+    return musicSourceIcons[source as keyof typeof musicSourceIcons];
+  }
+  return 'extension-puzzle-outline';
+}

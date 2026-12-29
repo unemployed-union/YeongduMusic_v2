@@ -5,7 +5,7 @@ import { GlassBackdrop } from '@/components/glass-backdrop';
 import { glassControlStyles } from '@/components/glass-controls';
 import { useColors } from '@/theme/tokens';
 import { useLiquidGlass } from '@/theme/liquid-glass';
-import { musicSourceIcons as sourceIcons } from '@/services/music-source';
+import { fallbackMusicSourceIcon } from '@/services/music-source';
 import type { MusicSourceFilter } from '@/types/music';
 export interface MusicSourceTriggerProps {
   selected: MusicSourceFilter;
@@ -30,7 +30,11 @@ export function MusicSourceTrigger({ selected, label, busy, onPress }: MusicSour
       ]}
     >
       {glass.enabled && <GlassBackdrop style={{ borderRadius: 22 }} />}
-      <Ionicons name={sourceIcons[selected]} size={18} color={colors.tint} />
+      <Ionicons
+        name={fallbackMusicSourceIcon(selected) as keyof typeof Ionicons.glyphMap}
+        size={18}
+        color={colors.tint}
+      />
       <Text
         numberOfLines={glass.supported ? 1 : undefined}
         style={{

@@ -1,0 +1,39 @@
+{
+  "id": "yeongdu.example.rest-js",
+  "name": "Example REST (JS)",
+  "description": "동일한 테스트 음악 REST API에 연결하는 TypeScript/JavaScript 예제 Provider",
+  "author": "YeongduMusic",
+  "version": "1.0.0",
+  "sdkVersion": "^1.0.0",
+  "type": "javascript",
+  "entry": "index.js",
+  "capabilities": {
+    "connect": true,
+    "songs": true,
+    "search": true,
+    "playlists": true,
+    "streaming": true
+  },
+  "permissions": {
+    "network": {
+      "allowedHosts": ["127.0.0.1"],
+      "allowLocalNetwork": true,
+      "allowHttp": true
+    },
+    "auth": true,
+    "storage": true,
+    "libraryRead": true,
+    "playback": true
+  },
+  "settings": [
+    {
+      "key": "baseUrl",
+      "label": "서버 주소",
+      "type": "url",
+      "required": true,
+      "placeholder": "http://127.0.0.1:4100"
+    }
+  ],
+  "supportedPlatforms": ["android"],
+  "license": "MIT"
+}

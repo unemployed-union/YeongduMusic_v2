@@ -2,7 +2,7 @@ import { buildFolderTree, type FolderNode } from '@/features/hidden-music/folder
 import { indexFolderTree, parentFolderPath } from '@/features/hidden-music/folder-navigation';
 import { normalizeFolder } from '@/features/hidden-music/rules';
 import { folderExcluded } from '@/services/local-music/folders';
-import { musicSourceLabels } from '@/services/music-source';
+import { fallbackMusicSourceLabel } from '@/services/music-source';
 import type { Song } from '@/types/music';
 
 // Song.id is the playlist's canonical ID. Remote providers namespace it by source
@@ -13,7 +13,7 @@ export function pickerKey(song: Song): string {
 
 function directories(song: Song, excluded: readonly string[]): string[] {
   const source = song.source ?? 'nas';
-  const root = musicSourceLabels[source];
+  const root = fallbackMusicSourceLabel(source);
   if (song.source === 'local') {
     return (song.local.originalFolders ?? [])
       .filter((folder) => !folderExcluded(folder, excluded))

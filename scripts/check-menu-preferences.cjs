@@ -123,9 +123,13 @@ function checkSettingsUI(store) {
     assert.deepEqual(pending.filter(node => node.type === 'Icon').map(node => node.props.color), before, 'Reorder arrows do not flash while toggling');
     store.setState({ saving: false });
   }
+  const settingsNavigation = require('./test-source-loader.cjs').loadSource('src/features/settings/settings-navigation.ts', {
+    '@/theme/layout': require('./test-source-loader.cjs').loadSource('src/theme/layout.ts'),
+  });
   const settings = load('src/app/(settings)/settings/index.tsx', {
     react: { useEffect: () => {}, useState: initial => [initial, () => {}] },
     '@/components/toast-notice': { ToastNotice: 'Toast' },
+    '@/features/settings/settings-navigation': settingsNavigation,
     'react/jsx-runtime': { jsx, jsxs: jsx }, '@/features/settings/settings-ui': { SettingsPage: 'Page', SettingsLink: 'Link', SettingsSection: 'Section' },
     '@/features/settings/version-settings': { VersionSettings: 'Version' }, '@/stores/hidden-feature-access': { useHiddenFeatureAccess: selector => selector({ ready: true, enabled: false }) },
   }).default;

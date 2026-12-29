@@ -259,6 +259,28 @@ exports.cloudFixtures = (globals = {}, dependencies = {}) => {
     '@/features/library/library-sidebar': { LibrarySidebar: 'LibrarySidebar' },
     '@/features/library/library-segments': { LibrarySegments: 'LibrarySegments' },
     '@/features/settings/settings-workspace': { SettingsWorkspace: 'SettingsWorkspace' },
+    '@/features/settings/settings-sidebar': { SettingsSidebar: 'SettingsSidebar' },
+    '@/features/settings/settings-navigation': {
+      SETTINGS_GROUPS: [],
+      SETTINGS_NAVIGATION: [],
+      SETTINGS_NAV_GROUP_LABELS: { connection: '연결', app: '앱 설정', backup: '백업 및 복구', info: '정보' },
+      DEFAULT_SETTINGS_CATEGORY_PATH: 'settings/playback',
+      normalizeSettingsRouteName: (name) => name || 'settings',
+      visibleSettingsCategories: () => [],
+      selectedSettingsPath: () => undefined,
+      resolveSettingsCategoryPath: () => 'settings/playback',
+      isSettingsSubRoute: () => false,
+      parentSettingsCategoryPath: () => undefined,
+      settingsScreenTitle: () => '설정',
+      settingsContentMaxWidth: () => 840,
+    },
+    '@/features/settings/settings-navigation-state': {
+      useSettingsNavigationState: Object.assign(
+        (selector) => selector({ lastCategoryPath: 'settings/playback', rememberRoute() {}, reset() {} }),
+        { getState: () => ({ lastCategoryPath: 'settings/playback', rememberRoute() {}, reset() {} }) },
+      ),
+      getInitialTabletSettingsHref: () => '/settings/playback',
+    },
     '@/components/tablet-sidebar': {
       TabletSidebar: 'TabletSidebar',
       SidebarAppNavigation: 'SidebarAppNavigation',

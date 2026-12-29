@@ -16,6 +16,11 @@ export function tabletTabInfo(route: {
   }
 
   const libraryHome = active === 'library' && (!child || child === 'index');
+  const isDetail =
+    child === 'album/[id]' ||
+    child === 'artist/[id]' ||
+    child === 'favorites' ||
+    child === 'playlists/[id]';
   let title: string;
   if (child === 'album/[id]') {
     title = '앨범';
@@ -34,6 +39,7 @@ export function tabletTabInfo(route: {
   return {
     active,
     libraryHome,
+    isDetail,
     title,
     transitionKey: childRoute?.key ?? route.name + '/' + (child ?? ''),
   };

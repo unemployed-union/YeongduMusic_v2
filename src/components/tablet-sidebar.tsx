@@ -72,7 +72,7 @@ export function SidebarAppNavigation({
           </Pressable>
         );
       })}
-      {showSettings && <SettingsButton label onOpen={() => router.navigate('/settings')} />}
+      {showSettings && <SettingsButton label />}
       <View style={[styles.divider, { backgroundColor: colors.separator }]} />
     </View>
   );
@@ -82,11 +82,13 @@ export function TabletSidebar({
   width,
   children,
   showSettings = true,
+  canGoBack = false,
 }: {
   active: BottomMenuId;
   width: number;
   children?: ReactNode;
   showSettings?: boolean;
+  canGoBack?: boolean;
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -102,7 +104,7 @@ export function TabletSidebar({
         },
       ]}
     >
-      <SidebarHeader />
+      <SidebarHeader showBack={canGoBack} />
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}

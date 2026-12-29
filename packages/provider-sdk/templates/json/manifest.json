@@ -1,0 +1,36 @@
+{
+  "id": "example.json-template",
+  "name": "My JSON Music Provider",
+  "description": "선언형 JSON 음악 Provider 템플릿",
+  "author": "Your Name",
+  "version": "1.0.0",
+  "sdkVersion": "^1.0.0",
+  "type": "declarative",
+  "entry": "provider.json",
+  "capabilities": {
+    "connect": true,
+    "songs": true,
+    "search": true,
+    "streaming": true
+  },
+  "permissions": {
+    "network": {
+      "allowedHosts": ["music.example.com"],
+      "allowLocalNetwork": false,
+      "allowHttp": false
+    },
+    "libraryRead": true,
+    "playback": true
+  },
+  "settings": [
+    {
+      "key": "baseUrl",
+      "label": "서버 주소",
+      "type": "url",
+      "required": true,
+      "placeholder": "https://music.example.com"
+    }
+  ],
+  "supportedPlatforms": ["ios", "android"],
+  "license": "MIT"
+}

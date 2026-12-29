@@ -144,6 +144,7 @@ const LyricLines = memo(function LyricLines({
   accentColor,
   highlightColor,
   largeText,
+  split,
 }: {
   lines: LyricLine[];
   synced: boolean;
@@ -154,6 +155,7 @@ const LyricLines = memo(function LyricLines({
   accentColor?: string;
   highlightColor?: string;
   largeText?: boolean;
+  split?: boolean;
 }) {
   const duration = usePlaybackStore((state) => state.duration);
   const buffering = usePlaybackStore((state) => state.buffering);
@@ -235,9 +237,15 @@ const LyricLines = memo(function LyricLines({
       largeText,
     ],
   );
+  let listContentStyle: { paddingTop: number; paddingBottom: number };
+  if (split) {
+    listContentStyle = { paddingTop: largeText ? 28 : 22, paddingBottom: largeText ? 96 : 84 };
+  } else {
+    listContentStyle = styles.listContent;
+  }
   return (
     <View style={styles.lines}>
-      <LyricsEdgeFade>
+      <LyricsEdgeFade edgeHeight={largeText ? 36 : 28}>
         <AnimatedLyricList
           ref={listRef}
           data={lines}
@@ -246,7 +254,7 @@ const LyricLines = memo(function LyricLines({
           showsVerticalScrollIndicator={false}
           initialNumToRender={10}
           windowSize={7}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={listContentStyle}
           CellRendererComponent={CellRenderer}
           onScroll={onScroll}
           scrollEventThrottle={16}
@@ -275,6 +283,9 @@ export function LyricsPanel({
   accentColor,
   highlightColor,
   largeText = false,
+  split = false,
+  verticalInset,
+  maxWidth,
 }: {
   song: Song;
   source: LyricsSource;
@@ -282,6 +293,9 @@ export function LyricsPanel({
   accentColor?: string;
   highlightColor?: string;
   largeText?: boolean;
+  split?: boolean;
+  verticalInset?: number;
+  maxWidth?: number;
 }) {
   const duration = usePlaybackStore((state) => state.duration);
   const [searchOnline, setSearchOnline] = useState(false);
@@ -372,6 +386,7 @@ export function LyricsPanel({
     lyricsContent = (
       <LyricLines
         largeText={largeText}
+        split={split}
         accentColor={accentColor}
         highlightColor={highlightColor}
         key={lyricsKey}
@@ -400,16 +415,30 @@ export function LyricsPanel({
       lyricsDescription = '연주곡';
     }
   }
-  return (
-    <View style={styles.panel}>
-      <View style={styles.header}>
-        <Text style={styles.heading}>가사</Text>
+  let panelInsetStyle: { paddingTop: number; paddingBottom: number; maxWidth: number } | undefined;
+  if (split) {
+    panelInsetStyle = { paddingTop: 0, paddingBottom: 0, maxWidth: maxWidth ?? 680 };
+  } else if (verticalInset !== undefined) {
+    panelInsetStyle = {
+      paddingTop: verticalInset,
+      paddingBottom: verticalInset,
+      maxWidth: maxWidth ?? 620,
+    };
+  }
+  const controlsBottomSpacing = split ? 16 : 7;
+  const headerContent = (
+    <>
+      <View style={[styles.header, split && styles.splitHeader]}>
+        <Text numberOfLines={1} style={[styles.heading, largeText && styles.largeHeading]}>
+          가사
+        </Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="가사 다시 찾기"
+          hitSlop={split ? 8 : undefined}
           disabled={lyrics.isFetching}
           onPress={findAgain}
-          style={styles.findAgain}
+          style={[styles.findAgain, split && styles.splitFindAgain]}
         >
           {lyrics.isFetching ? (
             <ActivityIndicator color="white" size="small" />
@@ -418,28 +447,49 @@ export function LyricsPanel({
           )}
         </Pressable>
         <LyricsSourceControl
+          compact={split}
           source={source === 'nas' && !providerForSong(song).lyrics ? 'auto' : source}
           serverAvailable={!!providerForSong(song).lyrics}
           onChange={changeSource}
         />
       </View>
       {data?.kind === 'synced' ? (
-        <LyricsTimingControls key={timing.key} timing={timing} translation={translation} />
+        <LyricsTimingControls
+          key={timing.key}
+          timing={timing}
+          translation={translation}
+          bottomSpacing={controlsBottomSpacing}
+        />
       ) : (
         translation.enabled &&
-        data?.kind === 'plain' && <LyricsTranslationControls translation={translation} />
+        data?.kind === 'plain' && (
+          <LyricsTranslationControls
+            translation={translation}
+            bottomSpacing={controlsBottomSpacing}
+          />
+        )
       )}
-      {lyricsContent}
+    </>
+  );
+  const footerContent = (
+    <>
       {lyrics.isRefetchError && data && (data.kind === 'plain' || data.kind === 'synced') && (
         <Text accessibilityRole="alert" style={styles.error}>
           {lyrics.error.message}
         </Text>
       )}
       {data && data.kind !== 'missing' && (
-        <Text style={styles.credit}>
+        <Text numberOfLines={split ? 1 : undefined} style={[styles.credit, split && styles.splitCredit]}>
           {sourceName} · {lyricsDescription}
         </Text>
       )}
+    </>
+  );
+  return (
+    <View style={[styles.panel, panelInsetStyle]}>
+      <View style={split ? styles.fixedHeader : undefined}>{headerContent}</View>
+      {lyricsContent}
+      {split ? <View style={styles.splitFooter}>{footerContent}</View> : footerContent}
     </View>
   );
 }
@@ -453,11 +503,18 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 16,
   },
+  fixedHeader: {
+    flexShrink: 0,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 10,
+  },
+  splitHeader: {
+    minHeight: 28,
+    marginBottom: 12,
   },
   findAgain: {
     marginRight: 'auto',
@@ -467,8 +524,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heading: { color: 'white', fontSize: 20, fontWeight: '800' },
-  lines: { flex: 1 },
+  splitFindAgain: {
+    minWidth: 28,
+    minHeight: 28,
+  },
+  heading: { color: 'white', fontSize: 20, fontWeight: '800', lineHeight: 26, flexShrink: 0 },
+  largeHeading: { fontSize: 23, lineHeight: 28 },
+  lines: { flex: 1, minHeight: 0 },
   listContent: { paddingTop: 18, paddingBottom: 120 },
   row: { paddingVertical: 13 },
   lyric: { color: 'white', fontSize: 30, fontWeight: '800', lineHeight: 40, letterSpacing: -0.5 },
@@ -498,6 +560,13 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   followText: { color: 'white', fontSize: 12, fontWeight: '700' },
+  splitFooter: {
+    flexShrink: 0,
+    minHeight: 16,
+    marginTop: 14,
+    justifyContent: 'flex-end',
+  },
   credit: { color: '#FFFFFF88', fontSize: 11, marginTop: 7 },
+  splitCredit: { fontSize: 12, lineHeight: 16, marginTop: 0, includeFontPadding: false },
   error: { color: '#FFE2E7', fontSize: 12, textAlign: 'center', marginTop: 5 },
 });

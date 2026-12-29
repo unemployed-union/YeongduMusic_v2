@@ -5,8 +5,8 @@ import { Text } from '@/components/text';
 import { useColors } from '@/theme/tokens';
 import { useLiquidGlass } from '@/theme/liquid-glass';
 import {
-  musicSourceLabels as labels,
-  musicSourceIcons as sourceIcons,
+  fallbackMusicSourceIcon,
+  fallbackMusicSourceLabel,
 } from '@/services/music-source';
 import { SOURCE_CONNECTIONS, type MusicSourceMenuProps } from './music-source-menu-model';
 
@@ -127,8 +127,8 @@ export function MusicSourceMenuContent({
         {sources.map((source) => (
           <SourceOption
             key={source}
-            icon={sourceIcons[source]}
-            label={labels[source]}
+            icon={fallbackMusicSourceIcon(source) as keyof typeof Ionicons.glyphMap}
+            label={fallbackMusicSourceLabel(source)}
             legacyIcon={false}
             selected={selected === source}
             onPress={() => {

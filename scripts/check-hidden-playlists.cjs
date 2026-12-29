@@ -129,28 +129,39 @@ async function main() {
   featureAccess.ready = false;
   assert.ok(!nodes(Gate({ children: marker })).includes(marker));
   featureAccess.ready = true; featureAccess.enabled = true;
-  const Settings = load('src/app/(settings)/settings/index.tsx', {
+  const settingsNavigation = require('./test-source-loader.cjs').loadSource('src/features/settings/settings-navigation.ts', {
+    '@/theme/layout': require('./test-source-loader.cjs').loadSource('src/theme/layout.ts'),
+  });
+  const settingsMocks = {
     ...uiModules,
-  '@/components/text': { Text: 'Text' },
-  'react-native': { ...uiModules['react-native'], Keyboard: { dismiss: () => {} } },
+    '@/components/text': { Text: 'Text' },
+    'react-native': { ...uiModules['react-native'], Keyboard: { dismiss: () => {} } },
+    'expo-constants': { __esModule: true, default: { expoConfig: { version: '1.0.0' } } },
+    '@/components/sidebar-header': { resolveAppBrandName: () => '영두뮤직' },
     'react-native-keyboard-controller': { KeyboardAwareScrollView: 'KeyboardAwareScrollView' },
     '@/features/playback/streaming-quality-settings': { StreamingQualitySettings: 'StreamingQualitySettings' },
     '@/features/playback/playback-options-settings': { PlaybackOptionsSettings: 'PlaybackOptionsSettings' },
     '@/features/google-drive/settings': { GoogleDriveSettings: 'GoogleDriveSettings' },
     '@/features/library/folder-exclusion-settings': { FolderExclusionSettings: 'FolderExclusionSettings' },
+    '@/features/settings/settings-navigation': settingsNavigation,
     '@/features/settings/version-settings': { VersionSettings: 'VersionSettings' },
-    '@/features/settings/settings-ui': { SettingsLink: 'SettingsLink', SettingsPage: 'SettingsPage', SettingsSection: 'SettingsSection' },
+    '@/features/settings/settings-ui': { SettingsLink: 'SettingsLink', SettingsPage: 'SettingsPage', SettingsSection: 'SettingsSection', SettingsNativeContent: 'SettingsNativeContent' },
+    './settings-menu-layout': { SETTINGS_MENU_ICON_INSET: 17, settingsMenuStyles: { row: {}, icon: {} }, useSettingsMenuIconStyle: () => ({}) },
+    './settings-ui': { SettingsLink: 'SettingsLink', SettingsPage: 'SettingsPage', SettingsSection: 'SettingsSection', SettingsNativeContent: 'SettingsNativeContent' },
+    './version-settings': { VersionSettings: 'VersionSettings' },
     '@/services/synology/api': { discover: async () => ({}), normalizeAddress: x => x },
     '@/services/synology/cache': { clearLibraryCache: async () => {} },
     '@/services/playback/controller': { stopNasPlayback: () => {} },
     '@/stores/auth': { useAuthStore: selector => selector({ mode: 'mock', session: null, disconnect: async () => {} }) },
-  }).default;
+  };
+  const Settings = load('src/app/(settings)/settings/index.tsx', settingsMocks).default;
+  const About = load('src/features/settings/about-settings.tsx', settingsMocks).AboutSettings;
   assert.ok(nodes(Settings()).some(node => node.type === 'SettingsLink' && node.props.title === '기타'));
   assert.ok(!text(Settings()).includes('음악 숨기기')); assert.ok(!text(Settings()).includes('플레이리스트 숨기기'), 'Hidden controls live only in Other');
   featureAccess.enabled = false;
   assert.ok(!nodes(Settings()).some(node => node.type === 'SettingsLink' && node.props.title === '기타'));
   assert.ok(!text(Settings()).includes('음악 숨기기')); assert.ok(!text(Settings()).includes('플레이리스트 숨기기'));
-  assert.ok(nodes(Settings()).some(node => node.type === 'VersionSettings'));
+  assert.ok(nodes(About()).some(node => node.type === 'VersionSettings'));
   assert.ok(nodes(Settings()).some(node => node.type === 'SettingsLink' && node.props.href === '/settings/library'), 'Ordinary library settings remain available');
   const Other = load('src/app/(settings)/settings/other.tsx', {
     ...uiModules,

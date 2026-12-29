@@ -1,72 +1,139 @@
-import { isIosSystemSettingsAvailable } from './ios-system-settings';
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { router, type Href } from 'expo-router';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { useEffect, type ReactNode } from 'react';
+import { BackHandler, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { router, useIsFocused, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Text } from '@/components/text';
 import { useColors } from '@/theme/tokens';
-import { LAYOUT_MAX_WIDTH, workspaceLayout } from '@/theme/layout';
+import { workspaceLayout } from '@/theme/layout';
 import { useHiddenFeatureAccess } from '@/stores/hidden-feature-access';
 import { playHaptic } from '@/services/haptics';
-import { SETTINGS_NAVIGATION, selectedSettingsPath } from './settings-navigation';
-import { SidebarHeader } from '@/components/sidebar-header';
 import { ContentTitleBar } from '@/components/content-title-bar';
 import { ContentTransition } from '@/components/content-transition';
-import { SidebarAppNavigation } from '@/components/tablet-sidebar';
-import { useSettingsMenuIconStyle } from './settings-menu-layout';
+import { isIosSystemSettingsAvailable } from './ios-system-settings';
+import {
+  isSettingsSubRoute,
+  normalizeSettingsRouteName,
+  parentSettingsCategoryPath,
+  selectedSettingsPath,
+  settingsContentMaxWidth,
+  settingsScreenTitle,
+} from './settings-navigation';
+import {
+  getInitialTabletSettingsHref,
+  useSettingsNavigationState,
+} from './settings-navigation-state';
+import { SettingsSidebar } from './settings-sidebar';
 
 /** Keep the routed screen in the same child slot when the sidebar appears. */
 export function SettingsWorkspace({
   routeName,
+  previousRouteName,
+  onExitSettings,
   children,
 }: {
   routeName: string;
+  previousRouteName?: string;
+  onExitSettings?: () => void;
   children: ReactNode;
 }) {
   const { width, height, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const iconStyle = useSettingsMenuIconStyle(colors.tint, null);
+  const focused = useIsFocused();
   const layout = workspaceLayout(width - insets.left - insets.right, height, fontScale);
   const enabled = useHiddenFeatureAccess((state) => state.ready && state.enabled);
-  const selected = selectedSettingsPath(routeName);
+  const normalizedRoute = normalizeSettingsRouteName(routeName);
+  const normalizedPrevious = previousRouteName
+    ? normalizeSettingsRouteName(previousRouteName)
+    : undefined;
+  const selected = selectedSettingsPath(normalizedRoute);
   const isSettings =
-    routeName === 'settings' ||
-    routeName.startsWith('settings/') ||
-    routeName === 'hidden-music' ||
-    routeName === 'hidden-playlists';
+    normalizedRoute === 'settings' ||
+    normalizedRoute.startsWith('settings/') ||
+    normalizedRoute === 'hidden-music' ||
+    normalizedRoute === 'hidden-playlists';
   const expanded = isSettings && layout.expanded;
-  const titles: Record<string, string> = {
-    settings: '설정',
-    'settings/colors': '색상 설정',
-    'settings/player-menu': '재생 화면 메뉴',
-    'settings/cloud/synology': 'Synology',
-    'settings/cloud/google-drive': 'Google Drive',
-    'settings/cloud/s3': 'S3 호환 저장소 (베타)',
-    'settings/cloud/mybox': '네이버 MYBOX',
-    'settings/cloud/jellyfin': 'Jellyfin (베타)',
-    'settings/quick-hide-preset': '빠른 숨기기 대상',
-    'hidden-music': '음악 숨기기',
-    'hidden-playlists': '플레이리스트 숨기기',
+  const isSubRoute = isSettingsSubRoute(normalizedRoute);
+  const title = settingsScreenTitle(normalizedRoute);
+  const titleMaxWidth = settingsContentMaxWidth(normalizedRoute);
+  const redirectTarget =
+    expanded && normalizedRoute === 'settings'
+      ? getInitialTabletSettingsHref({
+          hiddenEnabled: enabled,
+          iosSystemSettings: isIosSystemSettingsAvailable,
+        })
+      : null;
+
+  useEffect(() => {
+    if (redirectTarget) {
+      router.replace(redirectTarget);
+    }
+  }, [redirectTarget]);
+
+  useEffect(() => {
+    if (expanded && normalizedRoute !== 'settings') {
+      useSettingsNavigationState.getState().rememberRoute(normalizedRoute);
+    }
+  }, [expanded, normalizedRoute]);
+
+  const handleExitSettings = () => {
+    if (onExitSettings) {
+      onExitSettings();
+      return;
+    }
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace('/(tabs)/(library)');
   };
-  const title =
-    titles[routeName] ??
-    SETTINGS_NAVIGATION.find((item) => item.path === selected)?.title ??
-    '설정';
-  const fullWidth =
-    routeName === 'settings/licenses' ||
-    routeName === 'settings/quick-hide-preset' ||
-    routeName === 'hidden-music' ||
-    routeName === 'hidden-playlists';
-  let titleMaxWidth: number | undefined;
-  if (routeName === 'settings') {
-    titleMaxWidth = LAYOUT_MAX_WIDTH.overview;
-  } else if (fullWidth) {
-    titleMaxWidth = undefined;
-  } else {
-    titleMaxWidth = LAYOUT_MAX_WIDTH.reading;
-  }
+
+  const handleSelectCategory = (path: string) => {
+    if (normalizedRoute === path) {
+      return;
+    }
+    playHaptic('selection');
+    if (isSubRoute && normalizedPrevious === path) {
+      router.back();
+      return;
+    }
+    router.replace(('/' + path) as Href);
+  };
+
+  const handleDetailBack = () => {
+    playHaptic('menu');
+    if (normalizedPrevious && normalizedPrevious !== 'settings') {
+      router.back();
+      return;
+    }
+    const parent = parentSettingsCategoryPath(normalizedRoute);
+    if (parent) {
+      router.replace(('/' + parent) as Href);
+      return;
+    }
+    handleExitSettings();
+  };
+
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !expanded || !focused) {
+      return;
+    }
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (isSubRoute && normalizedPrevious && normalizedPrevious !== 'settings') {
+        return false;
+      }
+      if (onExitSettings) {
+        onExitSettings();
+      } else if (router.canGoBack()) {
+        router.back();
+      } else {
+        router.replace('/(tabs)/(library)');
+      }
+      return true;
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, [expanded, focused, isSubRoute, normalizedPrevious, onExitSettings]);
 
   return (
     <View
@@ -77,103 +144,30 @@ export function SettingsWorkspace({
       ]}
     >
       {expanded && (
-        <View
-          style={[
-            styles.sidebar,
-            {
-              width: layout.sidebarWidth,
-              backgroundColor: colors.surface,
-              borderRightColor: colors.separator,
-            },
-          ]}
-        >
-          <SidebarHeader />
-          <ScrollView
-            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 24 }}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            <SidebarAppNavigation active="settings" showSettings={false} />
-            {SETTINGS_NAVIGATION.filter(
-              (item) =>
-                (!item.hidden || enabled) &&
-                (!isIosSystemSettingsAvailable || item.path !== 'settings/haptics'),
-            ).map((item) => (
-              <Pressable
-                key={item.path}
-                accessibilityRole="button"
-                accessibilityState={{ selected: selected === item.path }}
-                onPress={() => {
-                  if (routeName === item.path) {
-                    return;
-                  }
-                  playHaptic('menu');
-                  router.navigate(('/' + item.path) as Href);
-                }}
-                style={({ pressed }) => {
-                  let navigationBackgroundColor: string;
-                  if (selected === item.path) {
-                    navigationBackgroundColor = colors.tint + '18';
-                  } else if (pressed) {
-                    navigationBackgroundColor = colors.rowPressed;
-                  } else {
-                    navigationBackgroundColor = 'transparent';
-                  }
-                  return [
-                    styles.item,
-                    {
-                      backgroundColor: navigationBackgroundColor,
-                    },
-                  ];
-                }}
-              >
-                <View style={iconStyle}>
-                  <Ionicons
-                    name={item.icon}
-                    size={21}
-                    color={selected === item.path ? colors.tint : colors.muted}
-                  />
-                </View>
-                <Text
-                  style={[
-                    styles.label,
-                    { color: selected === item.path ? colors.tint : colors.text },
-                  ]}
-                >
-                  {item.title}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
+        <SettingsSidebar
+          width={layout.sidebarWidth}
+          selectedPath={selected}
+          routeName={normalizedRoute}
+          hiddenEnabled={enabled}
+          iosSystemSettings={isIosSystemSettingsAvailable}
+          onSelectCategory={handleSelectCategory}
+          onExitSettings={handleExitSettings}
+        />
       )}
-      <ContentTransition enabled={expanded} transitionKey={routeName}>
-        {expanded && <ContentTitleBar title={title} maxWidth={titleMaxWidth} />}
+      <ContentTransition enabled={expanded} transitionKey={normalizedRoute}>
+        {expanded && (
+          <ContentTitleBar
+            title={title}
+            maxWidth={titleMaxWidth}
+            onBack={isSubRoute ? handleDetailBack : undefined}
+          />
+        )}
         {children}
       </ContentTransition>
     </View>
   );
 }
+
 const styles = StyleSheet.create({
   frame: { flex: 1, flexDirection: 'row' },
-  content: { flex: 1, minWidth: 0 },
-  sidebar: { flexGrow: 0, flexShrink: 0, borderRightWidth: StyleSheet.hairlineWidth },
-  heading: {
-    fontSize: 25,
-    fontWeight: '800',
-    marginTop: 10,
-    marginBottom: 24,
-    paddingHorizontal: 10,
-  },
-  item: {
-    minHeight: 50,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    marginBottom: 5,
-    borderRadius: 12,
-  },
-  label: { flex: 1, fontSize: 14, fontWeight: '600', lineHeight: 21 },
 });

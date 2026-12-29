@@ -31,7 +31,7 @@ export function StreamingQualitySettings() {
   }, [load]);
   const disabled = !preferences.ready || preferences.loading || preferences.saving;
   return (
-    <View>
+    <View style={styles.root}>
       <Text style={[styles.section, { color: colors.muted }]}>스트리밍 음질</Text>
       <View
         style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.separator }]}
@@ -103,6 +103,7 @@ export function StreamingQualitySettings() {
   );
 }
 const styles = StyleSheet.create({
+  root: { marginBottom: 24 },
   section: { fontSize: 12, fontWeight: '800', letterSpacing: 1.2, marginTop: 0, marginBottom: 12 },
   card: { borderWidth: 1, borderRadius: 15, overflow: 'hidden' },
   option: { flexDirection: 'row', alignItems: 'center', padding: 15, gap: 14, minHeight: 70 },

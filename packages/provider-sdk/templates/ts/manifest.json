@@ -1,0 +1,35 @@
+{
+  "id": "example.ts-template",
+  "name": "My TS Music Provider",
+  "description": "TypeScript 음악 Provider 템플릿",
+  "author": "Your Name",
+  "version": "1.0.0",
+  "sdkVersion": "^1.0.0",
+  "type": "javascript",
+  "entry": "index.js",
+  "capabilities": {
+    "connect": true,
+    "songs": true,
+    "streaming": true
+  },
+  "permissions": {
+    "network": {
+      "allowedHosts": ["music.example.com"],
+      "allowLocalNetwork": false,
+      "allowHttp": false
+    },
+    "libraryRead": true,
+    "playback": true
+  },
+  "settings": [
+    {
+      "key": "baseUrl",
+      "label": "서버 주소",
+      "type": "url",
+      "required": true,
+      "placeholder": "https://music.example.com"
+    }
+  ],
+  "supportedPlatforms": ["android"],
+  "license": "MIT"
+}

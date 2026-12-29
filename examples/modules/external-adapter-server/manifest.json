@@ -1,0 +1,37 @@
+{
+  "id": "yeongdu.example.external-adapter",
+  "name": "Example External Adapter",
+  "description": "공통 REST 계약(/ydmodule/v1/*)을 구현하는 외부 Provider 어댑터 예제",
+  "author": "YeongduMusic",
+  "version": "1.0.0",
+  "sdkVersion": "^1.0.0",
+  "type": "external-adapter",
+  "entry": "",
+  "capabilities": {
+    "connect": true,
+    "songs": true,
+    "search": true,
+    "playlists": true,
+    "streaming": true
+  },
+  "permissions": {
+    "network": {
+      "allowedHosts": ["127.0.0.1"],
+      "allowLocalNetwork": true,
+      "allowHttp": true
+    },
+    "libraryRead": true,
+    "playback": true
+  },
+  "settings": [
+    {
+      "key": "adapterUrl",
+      "label": "어댑터 서버 주소",
+      "type": "url",
+      "required": true,
+      "placeholder": "http://127.0.0.1:4200"
+    }
+  ],
+  "supportedPlatforms": ["ios", "android"],
+  "license": "MIT"
+}

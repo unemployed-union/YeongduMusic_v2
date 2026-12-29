@@ -10,7 +10,10 @@ export function useMusicSources(): MusicSourceFilter[] {
     () => [
       'all',
       ...musicProviders
-        .filter((provider, index) => states[index].connected && states[index].selectable !== false)
+        .filter((_provider, index) => {
+          const state = states[index];
+          return !!state && state.connected && state.selectable !== false;
+        })
         .map((provider) => provider.id),
     ],
     [states],

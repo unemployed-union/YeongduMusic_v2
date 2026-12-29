@@ -1,4 +1,4 @@
-import { musicSourceLabels } from '@/services/music-source';
+import { fallbackMusicSourceLabel } from '@/services/music-source';
 import { Button, List, Picker, Section, Text } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
@@ -53,7 +53,7 @@ export function MusicSourceMenuContent({
           )}
           {sources.map((source) => (
             <Text key={source} modifiers={[tag(source)]}>
-              {musicSourceLabels[source]}
+              {fallbackMusicSourceLabel(source)}
             </Text>
           ))}
         </Picker>

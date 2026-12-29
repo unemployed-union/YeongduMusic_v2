@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "baseUrlSetting": "baseUrl",
+  "endpoints": {
+    "health": {
+      "request": { "endpoint": "/api/health", "method": "GET" }
+    },
+    "songs": {
+      "workflow": [
+        {
+          "id": "bootstrap",
+          "request": { "endpoint": "/api/catalog/info", "method": "GET" },
+          "saveAs": "info"
+        },
+        {
+          "id": "page",
+          "when": { "path": "$steps.info.enabled", "op": "eq", "value": true },
+          "request": {
+            "endpoint": "/api/catalog/cursor",
+            "method": "GET"
+          },
+          "mergeItemsFrom": "data.entries"
+        }
+      ],
+      "pagination": {
+        "mode": "cursor",
+        "cursorParam": "cursor",
+        "limitParam": "limit",
+        "nextCursorPath": "data.nextCursor",
+        "pageSize": 2
+      },
+      "response": {
+        "itemsPath": "data.entries",
+        "totalPath": "data.total",
+        "nextCursorPath": "data.nextCursor",
+        "filter": { "path": "kind", "op": "eq", "value": "audio" },
+        "fields": {
+          "id": { "path": "meta.id", "type": "string" },
+          "title": { "path": "meta.name", "type": "string" },
+          "artist": { "path": "meta.creator", "fallbackPaths": ["meta.owner"], "default": "Unknown", "type": "string" },
+          "album": { "template": "{{$steps.info.collection}} · {{meta.group}}", "type": "string" },
+          "duration": { "path": "meta.lengthMs", "type": "duration-ms", "default": 0 },
+          "lossless": {
+            "when": { "path": "meta.codec", "op": "eq", "value": "flac" },
+            "then": true,
+            "else": false,
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "playback": {
+      "playbackKind": "direct-audio",
+      "staticPlaybackTemplate": "/api/stream/{{$params.songId}}.wav"
+    }
+  }
+}

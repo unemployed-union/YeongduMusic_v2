@@ -31,11 +31,14 @@ const base = {
   '@/features/settings/menu-layout': rules,
 };
 const { SidebarHeader } = read('src/components/sidebar-header.tsx', base);
-let tree = SidebarHeader();
-assert.equal(tree.props.children.type, 'Button', 'The sidebar retains its back button');
-assert(!nodes(tree).some(node => node.type === 'Text'), 'The sidebar has no duplicate title');
+let tree = SidebarHeader({ showBack: true });
+assert.equal(tree.props.children.type, 'Button', 'The sidebar retains its back button when showBack is true');
+assert(!nodes(tree).some(node => node.type === 'Text'), 'The back sidebar header has no duplicate title');
 tree.props.children.props.onPress(); assert.equal(calls.at(-1), 'back');
 canGoBack = false; tree.props.children.props.onPress(); assert.equal(calls.at(-1), '/(tabs)/(library)');
+const brandHeader = SidebarHeader({ showBack: false });
+assert.equal(nodes(brandHeader).filter(node => node.type === 'Button').length, 0, 'Root sidebar header shows non-interactive brand name');
+assert(nodes(brandHeader).some(node => node.type === 'Text' && node.props.accessibilityRole === 'header'), 'Root sidebar header uses header role');
 const sidebarModule = read('src/components/tablet-sidebar.tsx', { ...base, './sidebar-header': { SidebarHeader: 'SidebarHeader' }, './settings-button': { SettingsButton: 'SettingsButton' } });
 preferences.bottom = [{ id: 'search', visible: true }, { id: 'library', visible: true }, { id: 'playlists', visible: false }];
 tree = sidebarModule.SidebarAppNavigation({ active: 'library' });

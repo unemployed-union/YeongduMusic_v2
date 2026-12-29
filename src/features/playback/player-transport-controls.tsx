@@ -24,6 +24,9 @@ interface Props {
   glass: { enabled: boolean };
   onToggleShuffle(): void;
   onCycleRepeat(): void;
+  split?: boolean;
+  tabletScale?: boolean;
+  maxWidth?: number;
 }
 export function PlayerTransportControls({
   width,
@@ -35,18 +38,34 @@ export function PlayerTransportControls({
   glass,
   onToggleShuffle,
   onCycleRepeat,
+  split = false,
+  tabletScale = false,
+  maxWidth,
 }: Props) {
   const ios = Platform.OS === 'ios';
   const android = Platform.OS === 'android';
+  const modeSize = tabletScale ? 26 : MODE_SIZE;
+  const skipSize = tabletScale ? 34 : SKIP_SIZE;
+  let playSize = PLAY_SIZE;
+  if (ios && split) {
+    playSize = tabletScale ? 52 : 48;
+  } else if (tabletScale) {
+    playSize = 76;
+  }
+  const playRadius = playSize / 2;
+  const playIconSize = tabletScale ? 36 : 32;
+  const playIconBox = tabletScale ? 40 : 36;
+  const iosGlyphSize = tabletScale ? 44 : 40;
+  const resolvedMaxWidth = maxWidth ?? MAX_CONTROLS_WIDTH;
 
   // Share each gap without overlapping targets. The parent clips the outer edges.
-  const effectiveWidth = Math.min(width, MAX_CONTROLS_WIDTH);
-  const occupied = 2 * ROW_PADDING + 2 * MODE_SIZE + 2 * SKIP_SIZE + PLAY_SIZE;
+  const effectiveWidth = Math.min(width, resolvedMaxWidth);
+  const occupied = 2 * ROW_PADDING + 2 * modeSize + 2 * skipSize + playSize;
   const gap = Math.max(0, Math.floor((effectiveWidth - occupied) / 4));
-  const skipPadding = (TOUCH_SIZE - SKIP_SIZE) / 2;
-  const modePadding = (TOUCH_SIZE - MODE_SIZE) / 2;
+  const skipPadding = (TOUCH_SIZE - skipSize) / 2;
+  const modePadding = (TOUCH_SIZE - modeSize) / 2;
   const skipInset = Math.min(skipPadding, Math.floor(gap / 2));
-  const edgeInset = Math.min(TOUCH_SIZE - MODE_SIZE - ROW_PADDING, gap - skipInset);
+  const edgeInset = Math.min(TOUCH_SIZE - modeSize - ROW_PADDING, gap - skipInset);
   const edgeHitSlop = { top: modePadding, bottom: modePadding, left: edgeInset, right: edgeInset };
   const skipHitSlop = { top: skipPadding, bottom: skipPadding, left: skipInset, right: skipInset };
 
@@ -57,19 +76,28 @@ export function PlayerTransportControls({
       <ActivityIndicator color={ios || glass.enabled ? 'white' : colors.onAccent} />
     );
   } else if (ios) {
-    playbackIndicator = <PlaybackGlyph playing={playing} color="white" size={40} />;
+    playbackIndicator = <PlaybackGlyph playing={playing} color="white" size={iosGlyphSize} />;
   } else {
     playbackIndicator = (
       <Ionicons
         name={playing ? 'pause' : 'play'}
-        size={32}
+        size={playIconSize}
         color={glass.enabled ? 'white' : colors.onAccent}
-        style={[styles.playIcon, !playing && styles.playIconTriangle]}
+        style={[
+          styles.playIcon,
+          { width: playIconBox, height: playIconBox, lineHeight: playIconBox },
+          !playing && styles.playIconTriangle,
+        ]}
       />
     );
   }
   return (
-    <View style={styles.controls}>
+    <View
+      style={[
+        styles.controls,
+        { maxWidth: resolvedMaxWidth, marginTop: tabletScale ? 26 : 30 },
+      ]}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="셔플"
@@ -81,7 +109,7 @@ export function PlayerTransportControls({
           onToggleShuffle();
         }}
       >
-        <Ionicons name="shuffle" size={MODE_SIZE} color={shuffle ? colors.accent : '#FFFFFF88'} />
+        <Ionicons name="shuffle" size={modeSize} color={shuffle ? colors.accent : '#FFFFFF88'} />
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -93,7 +121,7 @@ export function PlayerTransportControls({
           void previous().catch(() => {});
         }}
       >
-        <Ionicons name="play-skip-back" size={SKIP_SIZE} color="white" />
+        <Ionicons name="play-skip-back" size={skipSize} color="white" />
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -105,7 +133,12 @@ export function PlayerTransportControls({
         }}
         style={[
           styles.playControl,
-          { backgroundColor: ios || glass.enabled ? 'transparent' : colors.accent },
+          {
+            width: playSize,
+            height: playSize,
+            borderRadius: playRadius,
+            backgroundColor: ios || glass.enabled ? 'transparent' : colors.accent,
+          },
         ]}
       >
         {!ios && glass.enabled && (
@@ -113,7 +146,7 @@ export function PlayerTransportControls({
             dark
             interactive
             tintColor={colors.accent + '38'}
-            style={{ borderRadius: 34 }}
+            style={{ borderRadius: playRadius }}
           />
         )}
         {playbackIndicator}
@@ -128,7 +161,7 @@ export function PlayerTransportControls({
           void next().catch(() => {});
         }}
       >
-        <Ionicons name="play-skip-forward" size={SKIP_SIZE} color="white" />
+        <Ionicons name="play-skip-forward" size={skipSize} color="white" />
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -143,7 +176,7 @@ export function PlayerTransportControls({
       >
         <Ionicons
           name={repeat === 'one' ? 'repeat-outline' : 'repeat'}
-          size={MODE_SIZE}
+          size={modeSize}
           color={repeat === 'off' ? '#FFFFFF88' : colors.accent}
         />
         {repeat === 'one' && <Text style={[styles.repeatOne, { color: colors.accent }]}>1</Text>}
@@ -167,6 +200,7 @@ export const styles = StyleSheet.create({
     width: PLAY_SIZE,
     height: PLAY_SIZE,
     borderRadius: 34,
+    flexShrink: 0,
     backgroundColor: 'white',
     justifyContent: 'center',
     alignItems: 'center',

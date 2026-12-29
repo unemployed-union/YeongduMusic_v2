@@ -37,7 +37,13 @@ function Frame({ children, active, detail }: NativeTabFrameProps) {
   const bottom = keyboardVisible ? 0 : insets.bottom;
   return (
     <View style={styles.row}>
-      {sidebar && <TabletSidebar active={active} width={workspace.sidebarWidth} />}
+      {sidebar && (
+        <TabletSidebar
+          active={active}
+          width={workspace.sidebarWidth}
+          canGoBack={info.isDetail}
+        />
+      )}
       <ContentTransition enabled={sidebar} transitionKey={info.transitionKey}>
         {sidebar && <ContentTitleBar title={info.title} />}
         <BlurTargetView ref={target} style={styles.content}>

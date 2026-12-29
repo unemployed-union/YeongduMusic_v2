@@ -17,7 +17,11 @@ export default function LibrarySettingsScreen() {
       <SettingsNativeContent>
         <MenuLayoutSettings group="library" />
       </SettingsNativeContent>
-      <SettingsSection title="앨범" description={SETTINGS_DESCRIPTIONS.albumDisplay} nativeContent>
+      <SettingsSection
+        title="앨범"
+        description={SETTINGS_DESCRIPTIONS.albumDisplay}
+        nativeContent
+      >
         <AlbumDisplaySettings />
       </SettingsSection>
       <SettingsSection

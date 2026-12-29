@@ -7,7 +7,7 @@ import { MusicSourceMenuContent } from './music-source-menu-content';
 import { MusicSourceSheet } from './music-source-sheet';
 import { useS3Store } from '@/stores/s3';
 import { useMyboxStore } from '@/stores/mybox';
-import { musicSourceLabels } from '@/services/music-source';
+import { fallbackMusicSourceLabel } from '@/services/music-source';
 import { useGoogleDriveStore } from '@/stores/google-drive';
 import { useDriveDocumentsStore } from '@/stores/drive-documents';
 import { useLocalMusicStore } from '@/stores/local-music';
@@ -22,7 +22,7 @@ import { useJellyfinStore } from '@/stores/jellyfin';
 import { musicProvider } from '@/services/music-providers/registry';
 import { refreshStoredLibrary } from '@/services/music-providers/library-tasks';
 
-const labels = musicSourceLabels;
+const labelForSource = fallbackMusicSourceLabel;
 
 function DriveSourceBanner() {
   const colors = useColors();
@@ -176,7 +176,7 @@ export function LocalMusicControls({
       <View style={[styles.controlsRow, Platform.OS === 'ios' && styles.nativeControlsRow]}>
         <MusicSourceTrigger
           selected={source}
-          label={menuLabel ?? labels[source]}
+          label={menuLabel ?? labelForSource(source)}
           busy={busy}
           onPress={() => setOpen(true)}
         />

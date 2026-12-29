@@ -55,6 +55,14 @@ function validCachedSong(song: Song): boolean {
     case 'jellyfin':
       return !!song.ref && typeof song.ref.accountScope === 'string' && typeof song.ref.remoteId === 'string';
     default:
+      if (typeof song.source === 'string' && song.source.startsWith('module:')) {
+        return (
+          !!song.ref &&
+          typeof song.ref.providerId === 'string' &&
+          typeof song.ref.accountScope === 'string' &&
+          typeof song.ref.remoteId === 'string'
+        );
+      }
       return false;
   }
 }

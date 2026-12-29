@@ -373,6 +373,16 @@ async function loadIndex(
       void source.release?.().catch(() => {});
       return;
     }
+    if (
+      (source.kind === 'external-link' || source.kind === 'embedded-player') &&
+      !source.uri &&
+      source.assetId === undefined
+    ) {
+      await source.release?.().catch(() => {});
+      throw new Error(
+        '이 음원은 외부 링크 또는 임베드 재생 방식만 지원하여 앱 내 오디오 엔진으로 직접 재생할 수 없습니다.',
+      );
+    }
     loadedSource = source;
     loadedSongId = currentSong.id;
     state.setStatus({ lossless: isLosslessPlayback(currentSong, source) });

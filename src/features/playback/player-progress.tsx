@@ -17,11 +17,13 @@ export function PlayerProgress({
   width,
   fallbackDuration,
   accent,
+  tabletScale = false,
 }: {
   active: boolean;
   width: number;
   fallbackDuration: number;
   accent: string;
+  tabletScale?: boolean;
 }) {
   const position = usePlaybackStore((state) => (active ? state.position : 0));
   const duration = usePlaybackStore((state) => state.duration) || fallbackDuration;
@@ -116,9 +118,11 @@ export function PlayerProgress({
       ) : (
         slider
       )}
-      <View style={styles.times}>
-        <Text style={styles.time}>{clock(displayedPosition)}</Text>
-        <Text style={styles.time}>-{clock(Math.max(0, duration - displayedPosition))}</Text>
+      <View style={[styles.times, tabletScale && styles.tabletTimes]}>
+        <Text style={[styles.time, tabletScale && styles.tabletTime]}>{clock(displayedPosition)}</Text>
+        <Text style={[styles.time, tabletScale && styles.tabletTime]}>
+          -{clock(Math.max(0, duration - displayedPosition))}
+        </Text>
       </View>
     </>
   );
@@ -127,5 +131,7 @@ export const styles = StyleSheet.create({
   slider: { height: 27, marginLeft: -SLIDER_INSET },
   iosSlider: { height: 44, marginLeft: 0 },
   times: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 1 },
+  tabletTimes: { marginTop: 4 },
   time: { color: '#FFFFFFA6', fontSize: 12, fontVariant: ['tabular-nums'] },
+  tabletTime: { fontSize: 13 },
 });

@@ -16,6 +16,7 @@ export function FavoriteButton(props: {
   dark?: boolean;
   location?: FavoriteButtonLocation;
   accentColor?: string;
+  iconSize?: number;
 }) {
   const location = props.location ?? 'songs';
   const visible = useFavoriteDisplayPreferences(
@@ -32,11 +33,13 @@ function FavoriteButtonInner({
   song,
   dark = false,
   accentColor,
+  iconSize = 23,
 }: {
   song: Song;
   dark?: boolean;
   location?: FavoriteButtonLocation;
   accentColor?: string;
+  iconSize?: number;
 }) {
   const colors = useColors();
   const mode = useAuthStore((state) => state.mode);
@@ -101,7 +104,7 @@ function FavoriteButtonInner({
       {saving ? (
         <ActivityIndicator size="small" color={color} />
       ) : (
-        <Ionicons name={liked ? 'heart' : 'heart-outline'} size={23} color={color} />
+        <Ionicons name={liked ? 'heart' : 'heart-outline'} size={iconSize} color={color} />
       )}
     </Pressable>
   );

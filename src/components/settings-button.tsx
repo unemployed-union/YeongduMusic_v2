@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { Alert, Keyboard, Platform, Pressable, StyleSheet } from 'react-native';
+import { Alert, Keyboard, Platform, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/theme/tokens';
+import { workspaceLayout } from '@/theme/layout';
 import { useHiddenFeatureAccess } from '@/stores/hidden-feature-access';
 import { quickHide } from '@/features/hidden-music/quick-hide';
+import { isIosSystemSettingsAvailable } from '@/features/settings/ios-system-settings';
+import { getInitialTabletSettingsHref } from '@/features/settings/settings-navigation-state';
 import { Text } from '@/components/text';
 import { useLiquidGlass } from '@/theme/liquid-glass';
 
@@ -12,6 +16,11 @@ export const SETTINGS_TAP_GAP_MS = 400;
 
 export function useSettingsAction(onOpen?: () => void) {
   const load = useHiddenFeatureAccess((state) => state.load);
+  const { width, height, fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const tablet =
+    Platform.OS !== 'ios' &&
+    workspaceLayout(width - (insets.left ?? 0) - (insets.right ?? 0), height, fontScale).expanded;
   const sequence = useRef({
     taps: 0,
     timer: null as ReturnType<typeof setTimeout> | null,
@@ -31,9 +40,19 @@ export function useSettingsAction(onOpen?: () => void) {
   const openSettings = () => {
     if (onOpen) {
       onOpen();
-    } else {
-      router.push('/settings');
+      return;
     }
+    if (tablet) {
+      const access = useHiddenFeatureAccess.getState();
+      router.push(
+        getInitialTabletSettingsHref({
+          hiddenEnabled: access.ready && access.enabled,
+          iosSystemSettings: isIosSystemSettingsAvailable,
+        }),
+      );
+      return;
+    }
+    router.push('/settings');
   };
   function onPress() {
     if (sequence.current.hiding) {

@@ -1,5 +1,5 @@
 import { Children, type ComponentProps, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/text';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,13 +9,14 @@ import { ScrollEdgeFade } from '@/components/scroll-edge-fade';
 import { useColors } from '@/theme/tokens';
 import { settingsMenuStyles, useSettingsMenuIconStyle } from './settings-menu-layout';
 import { playHaptic } from '@/services/haptics';
-import { LAYOUT_MAX_WIDTH, workspaceLayout } from '@/theme/layout';
+import { SETTINGS_CONTENT_FRAME, SETTINGS_CONTENT_HORIZONTAL_PADDING } from '@/theme/layout';
 import { useLiquidGlass } from '@/theme/liquid-glass';
+
+export { SETTINGS_CONTENT_FRAME, SETTINGS_CONTENT_HORIZONTAL_PADDING };
 
 export function SettingsPage({
   children,
   overlay,
-  overview = false,
 }: {
   children: ReactNode;
   overlay?: ReactNode;
@@ -26,10 +27,7 @@ export function SettingsPage({
   const colors = useColors();
   const glass = useLiquidGlass();
   const insets = useSafeAreaInsets();
-  const { width, height, fontScale } = useWindowDimensions();
-  const layout = workspaceLayout(width - insets.left - insets.right, height, fontScale);
-  const contentWidth = Math.min(LAYOUT_MAX_WIDTH.overview, layout.contentWidth);
-  const columns = overview && contentWidth >= 860 * Math.max(1, fontScale) ? 2 : 1;
+
   return (
     <View
       style={{
@@ -45,23 +43,13 @@ export function SettingsPage({
           contentContainerStyle={[
             styles.screen,
             {
-              maxWidth: overview ? LAYOUT_MAX_WIDTH.overview : LAYOUT_MAX_WIDTH.reading,
               paddingBottom: 24 + insets.bottom,
             },
           ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
-          <View style={columns === 2 ? styles.cards : undefined}>
-            {Children.toArray(children).map((child, index) => (
-              <View
-                key={index}
-                style={columns === 2 ? { width: (contentWidth - 68) / 2 } : undefined}
-              >
-                {child}
-              </View>
-            ))}
-          </View>
+          <View>{children}</View>
         </KeyboardAwareScrollView>
       </ScrollEdgeFade>
       {overlay}
@@ -203,13 +191,9 @@ export function SettingsLink({
 
 const styles = StyleSheet.create({
   screen: {
-    paddingHorizontal: 22,
+    ...SETTINGS_CONTENT_FRAME,
     paddingTop: 16,
-    width: '100%',
-    maxWidth: LAYOUT_MAX_WIDTH.reading,
-    alignSelf: 'center',
   },
-  cards: { flexDirection: 'row', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start' },
   section: { marginBottom: 24 },
   heading: { fontSize: 12, fontWeight: '800', letterSpacing: 1.2, marginBottom: 12, marginTop: 0 },
   group: { borderWidth: 1, borderRadius: 15, overflow: 'hidden' },

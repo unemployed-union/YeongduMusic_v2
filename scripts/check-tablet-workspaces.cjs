@@ -11,21 +11,44 @@ function read(file, modules = {}) {
 }
 const nodes = tree => Array.isArray(tree) ? tree.flatMap(nodes) : tree && typeof tree === 'object' ? [tree, ...nodes(tree.props?.children)] : [];
 const jsx = (type, props, key) => ({ type, props, key });
-const geometry = read('src/theme/layout.ts'), navigation = read('src/features/settings/settings-navigation.ts');
-let dimensions = { width: 1280, height: 800, fontScale: 1 }, extras = false;
-const calls = [], colors = { background: '#111111', surface: '#222222', text: '#FFFFFF', muted: '#999999', tint: '#FF5C80', separator: '#333333', rowPressed: '#FFFFFF0A', rowSelected: '#FFFFFF14' };
+const geometry = read('src/theme/layout.ts');
+const navigation = read('src/features/settings/settings-navigation.ts', { '@/theme/layout': geometry });
+let dimensions = { width: 1280, height: 800, fontScale: 1 }, extras = false, focused = true;
+const calls = [], backHandlers = [], colors = { background: '#111111', surface: '#222222', text: '#FFFFFF', muted: '#999999', tint: '#FF5C80', separator: '#333333', rowPressed: '#FFFFFF0A', rowSelected: '#FFFFFF14' };
 const base = {
   './settings-menu-layout': { settingsMenuStyles: { row: {}, icon: {} }, useSettingsMenuIconStyle: () => ({}) },
   '@/theme/liquid-glass': { useLiquidGlass: () => ({ supported: false, enabled: false, reduceTransparency: false }) },
   '@/components/glass-controls': { glassControlStyles: { button: {}, segments: {}, segment: {} } },
   '@/features/library/library-segments': { LibrarySegments: 'LibrarySegments' },
   '@/components/glass-backdrop': { GlassBackdrop: 'GlassBackdrop' },
+  './glass-backdrop': { GlassBackdrop: 'GlassBackdrop' },
   'react/jsx-runtime': { jsx, jsxs: jsx }, '@/theme/layout': geometry,
-  'react-native': { Platform: { OS: 'ios' }, View: 'View', Pressable: 'Button', ScrollView: 'Scroll', StyleSheet: { create: value => value, hairlineWidth: 1 }, useWindowDimensions: () => dimensions },
+  'react-native': {
+    Platform: { OS: 'android' },
+    View: 'View',
+    Pressable: 'Button',
+    ScrollView: 'Scroll',
+    StyleSheet: { create: value => value, hairlineWidth: 1 },
+    useWindowDimensions: () => dimensions,
+    BackHandler: {
+      addEventListener: (event, handler) => {
+        if (event === 'hardwareBackPress') backHandlers.push(handler);
+        return { remove: () => { const idx = backHandlers.indexOf(handler); if (idx >= 0) backHandlers.splice(idx, 1); } };
+      },
+    },
+  },
   '@expo/vector-icons/Ionicons': { __esModule: true, default: 'Icon' }, '@/components/text': { Text: 'Text' },
   '@/theme/tokens': { useColors: () => colors }, '@/services/haptics': { playHaptic() {} },
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ left: 0, right: 0, bottom: 20, top: 24 }) },
-  'expo-router': { router: { navigate: href => calls.push(href) }, useIsFocused: () => true },
+  'expo-router': {
+    router: {
+      navigate: href => calls.push(['navigate', href]),
+      replace: href => calls.push(['replace', href]),
+      back: () => calls.push(['back']),
+      canGoBack: () => true,
+    },
+    useIsFocused: () => focused,
+  },
   '@/components/sidebar-header': { SidebarHeader: 'SidebarHeader' },
   '@/components/content-title-bar': { ContentTitleBar: 'ContentTitleBar' },
   '@/components/content-transition': { ContentTransition: 'ContentTransition' },
@@ -38,35 +61,178 @@ for (const [width, height, expanded] of [[390, 844, false], [540, 900, false], [
   if (expanded) assert(result.contentWidth >= 480);
 }
 assert.equal(geometry.workspaceLayout(900, 800, 2).expanded, false, 'Large text gets the full reading width');
+assert.deepEqual(geometry.settingsLayout(1032), {
+  frameMaxWidth: 840,
+  readingMaxWidth: 840,
+  availableWidth: 840,
+  horizontalPadding: 22,
+  sectionGap: 24,
+  columns: 1,
+});
+assert.equal(geometry.settingsLayout(540).availableWidth, 540, 'Narrow detail panes shrink naturally below maxWidth');
+assert.deepEqual(geometry.SETTINGS_CONTENT_FRAME, {
+  width: '100%',
+  maxWidth: 840,
+  alignSelf: 'center',
+  paddingHorizontal: 22,
+});
+
+const tabInfo = read('src/features/settings/tablet-tab-navigation.ts').tabletTabInfo;
+assert.equal(tabInfo({ name: '(library)', state: { index: 0, routes: [{ name: 'index' }] } }).isDetail, false);
+assert.equal(tabInfo({ name: '(playlists)', state: { index: 0, routes: [{ name: 'playlists/index' }] } }).isDetail, false);
+assert.equal(tabInfo({ name: 'search', state: { index: 0, routes: [{ name: 'index' }] } }).isDetail, false);
+assert.equal(tabInfo({ name: '(library)', state: { index: 0, routes: [{ name: 'album/[id]' }] } }).isDetail, true);
+assert.equal(tabInfo({ name: '(library)', state: { index: 0, routes: [{ name: 'artist/[id]' }] } }).isDetail, true);
+assert.equal(tabInfo({ name: '(library)', state: { index: 0, routes: [{ name: 'favorites' }] } }).isDetail, true);
+assert.equal(tabInfo({ name: '(playlists)', state: { index: 0, routes: [{ name: 'playlists/[id]' }] } }).isDetail, true);
+
+const sidebarHeader = read('src/components/sidebar-header.tsx', { ...base, './text': { Text: 'Text' }, './glass-backdrop': { GlassBackdrop: 'GlassBackdrop' } });
+assert.equal(sidebarHeader.resolveAppBrandName('ko-KR'), '영두뮤직');
+assert.equal(sidebarHeader.resolveAppBrandName(undefined), '영두뮤직');
+assert.equal(sidebarHeader.resolveAppBrandName('en-US'), 'YeongduMusic');
+const brandHeaderTree = sidebarHeader.SidebarHeader({ showBack: false });
+assert.equal(nodes(brandHeaderTree).filter(node => node.type === 'Button').length, 0, 'Root sidebar header shows non-interactive brand name');
+assert(nodes(brandHeaderTree).some(node => node.type === 'Text' && node.props.accessibilityRole === 'header'), 'Brand header uses header accessibility role');
+const backHeaderTree = sidebarHeader.SidebarHeader({ showBack: true });
+assert.equal(nodes(backHeaderTree).find(node => node.type === 'Button').props.accessibilityLabel, '뒤로 가기', 'Detail/settings sidebar header preserves back button');
+
+assert.equal(navigation.normalizeSettingsRouteName('settings/index'), 'settings');
+assert.equal(navigation.normalizeSettingsRouteName('settings/modules/index'), 'settings/modules');
 assert.equal(navigation.selectedSettingsPath('settings/cloud/google-drive'), 'settings/cloud');
+assert.equal(navigation.selectedSettingsPath('settings/modules'), 'settings/modules');
+assert.equal(navigation.selectedSettingsPath('settings/modules/index'), 'settings/modules');
+assert.equal(navigation.selectedSettingsPath('settings/modules/example.mod'), 'settings/modules');
 assert.equal(navigation.selectedSettingsPath('settings/colors'), 'settings/playback');
 assert.equal(navigation.selectedSettingsPath('settings/player-menu'), 'settings/playback');
+assert.equal(navigation.selectedSettingsPath('settings/licenses'), 'settings/about');
 assert.equal(navigation.selectedSettingsPath('settings/quick-hide-preset'), 'settings/other');
-const { SettingsWorkspace } = read('src/features/settings/settings-workspace.tsx', { ...base,
-  './settings-navigation': navigation, '@/stores/hidden-feature-access': { useHiddenFeatureAccess: select => select({ ready: true, enabled: extras }) },
+assert.equal(navigation.isSettingsSubRoute('settings/playback'), false);
+assert.equal(navigation.isSettingsSubRoute('settings/modules/index'), false);
+assert.equal(navigation.isSettingsSubRoute('settings/about'), false);
+assert.equal(navigation.isSettingsSubRoute('settings/licenses'), true);
+assert.equal(navigation.isSettingsSubRoute('settings/cloud/synology'), true);
+assert.equal(navigation.isSettingsSubRoute('settings/colors'), true);
+assert.equal(navigation.parentSettingsCategoryPath('settings/licenses'), 'settings/about');
+assert.equal(navigation.parentSettingsCategoryPath('settings/cloud/synology'), 'settings/cloud');
+assert.equal(navigation.settingsContentMaxWidth('settings/playback'), 840);
+assert.equal(navigation.settingsContentMaxWidth('settings/modules'), 840);
+assert.equal(navigation.settingsContentMaxWidth('settings/about'), 840);
+assert.equal(navigation.settingsContentMaxWidth('settings/backup'), 840);
+assert.equal(navigation.settingsContentMaxWidth('settings/colors'), 840);
+assert.equal(navigation.settingsContentMaxWidth('settings/licenses'), 840);
+assert(!navigation.SETTINGS_NAVIGATION.some(item => item.title === '설정 전체' || item.path === 'settings'), 'Tablet settings registry drops duplicate overview entry');
+assert(navigation.SETTINGS_NAVIGATION.some(item => item.title === '보관함 설정' && item.path === 'settings/library'));
+assert(navigation.SETTINGS_NAVIGATION.some(item => item.title === '플레이리스트 백업 및 복구' && item.path === 'settings/playlist-backup'));
+assert(navigation.SETTINGS_NAVIGATION.some(item => item.title === '확장 모듈' && item.path === 'settings/modules'));
+assert(navigation.SETTINGS_NAVIGATION.some(item => item.title === '앱 정보' && item.path === 'settings/about'));
+
+const { useSettingsNavigationState, getInitialTabletSettingsHref } = read('src/features/settings/settings-navigation-state.ts', {
+  zustand: {
+    create: initializer => {
+      let state;
+      const set = patch => { state = { ...state, ...(typeof patch === 'function' ? patch(state) : patch) }; };
+      const get = () => state;
+      state = initializer(set, get);
+      const hook = selector => selector ? selector(state) : state;
+      hook.getState = get;
+      return hook;
+    },
+  },
+  './settings-navigation': navigation,
+});
+assert.equal(getInitialTabletSettingsHref({ hiddenEnabled: false, iosSystemSettings: false }), '/settings/playback');
+useSettingsNavigationState.getState().rememberRoute('settings/licenses');
+assert.equal(useSettingsNavigationState.getState().lastCategoryPath, 'settings/about', 'Sub-routes remember their parent category');
+assert.equal(getInitialTabletSettingsHref({ hiddenEnabled: false, iosSystemSettings: false }), '/settings/about');
+useSettingsNavigationState.getState().rememberRoute('settings/other');
+assert.equal(getInitialTabletSettingsHref({ hiddenEnabled: false, iosSystemSettings: false }), '/settings/playback', 'Hidden category falls back when disabled');
+assert.equal(getInitialTabletSettingsHref({ hiddenEnabled: true, iosSystemSettings: false }), '/settings/other', 'Hidden category restores when enabled');
+useSettingsNavigationState.getState().reset();
+assert.equal(getInitialTabletSettingsHref({ hiddenEnabled: false, iosSystemSettings: false }), '/settings/playback');
+
+const { SettingsSidebar } = read('src/features/settings/settings-sidebar.tsx', { ...base, './settings-navigation': navigation });
+const sidebarSelections = [], sidebarExits = [];
+const settingsSidebarTree = SettingsSidebar({
+  width: 248,
+  selectedPath: 'settings/playback',
+  hiddenEnabled: false,
+  iosSystemSettings: false,
+  onSelectCategory: path => sidebarSelections.push(path),
+  onExitSettings: () => sidebarExits.push(true),
+});
+assert(!nodes(settingsSidebarTree).some(node => node.type === 'SidebarAppNavigation'), 'Dedicated settings sidebar omits main navigation');
+assert(!nodes(settingsSidebarTree).some(node => node.props?.children === '설정 전체'), 'Dedicated settings sidebar omits overview entry');
+assert(nodes(settingsSidebarTree).some(node => node.type === 'Text' && node.props.accessibilityRole === 'header' && node.props.children === '설정'), 'Settings sidebar displays its own header title');
+assert.deepEqual(
+  nodes(settingsSidebarTree).filter(node => node.type === 'Text' && node.props.accessibilityRole === 'header').map(node => node.props.children),
+  ['설정', '연결', '앱 설정', '백업 및 복구', '정보'],
+  'Settings sidebar renders title and grouped headings',
+);
+nodes(settingsSidebarTree).find(node => node.type === 'Button' && node.props.accessibilityLabel === '설정 닫기').props.onPress();
+assert.equal(sidebarExits.length, 1);
+
+const effectHooks = { useEffect: fn => fn() };
+const { SettingsWorkspace } = read('src/features/settings/settings-workspace.tsx', {
+  ...base,
+  react: effectHooks,
+  './settings-navigation': navigation,
+  './settings-navigation-state': { useSettingsNavigationState, getInitialTabletSettingsHref },
+  './settings-sidebar': { SettingsSidebar },
+  '@/stores/hidden-feature-access': { useHiddenFeatureAccess: select => select({ ready: true, enabled: extras }) },
 });
 const content = { type: 'StatefulSettings', props: {} };
-const renderWorkspace = routeName => SettingsWorkspace({ routeName, children: content });
-let tree = renderWorkspace('settings/colors');
-assert.equal(nodes(tree).find(node => node.type === 'SidebarAppNavigation').props.showSettings, false, 'Settings do not link to themselves from the sidebar');
+const exited = [];
+const renderWorkspace = (routeName, previousRouteName) => SettingsWorkspace({
+  routeName,
+  previousRouteName,
+  onExitSettings: () => exited.push(routeName),
+  children: content,
+});
+calls.length = 0;
+backHandlers.length = 0;
+let tree = renderWorkspace('settings');
+assert.deepEqual(calls.at(-1), ['replace', '/settings/playback'], 'Expanded tablet redirects overview route to default category');
+calls.length = 0;
+backHandlers.length = 0;
+tree = renderWorkspace('settings/colors', 'settings/playback');
+assert.equal(nodes(tree).filter(node => node.type === 'SidebarAppNavigation').length, 0, 'Settings workspace contains no main app sidebar navigation');
 assert.equal(tree.props.children[1].type, 'ContentTransition');
 assert.equal(tree.props.children[1].props.enabled, true);
-assert(!nodes(tree.props.children[1]).some(node => node.type === 'SidebarAppNavigation'), 'The settings sidebar is outside the transition');
 assert.equal(tree.props.children[1].props.children[1], content, 'The detail screen keeps a fixed child position');
 assert.equal(tree.props.children[1].props.children[0].props.title, '색상 설정');
-assert.equal(tree.props.children[1].props.children[0].props.maxWidth, 840, 'Settings detail titles follow the content width');
-assert.equal(renderWorkspace('settings').props.children[1].props.children[0].props.maxWidth, 1160, 'Settings overview titles follow the wider card layout');
-assert.equal(renderWorkspace('settings/licenses').props.children[1].props.children[0].props.maxWidth, undefined, 'Uncapped settings screens retain matching title margins');
+assert.equal(tree.props.children[1].props.children[0].props.maxWidth, 840, 'All settings detail titles share the reference reading width');
+assert.equal(typeof tree.props.children[1].props.children[0].props.onBack, 'function', 'Sub-routes expose a detail back button');
+assert.equal(backHandlers.at(-1)(), false, 'Android hardware back pops sub-route to parent category first');
+tree.props.children[1].props.children[0].props.onBack();
+assert.deepEqual(calls.at(-1), ['back'], 'Detail back button pops sub-route cleanly');
+calls.length = 0;
+backHandlers.length = 0;
+tree = renderWorkspace('settings/about', 'settings');
+assert.equal(tree.props.children[1].props.children[0].props.maxWidth, 840, 'Single-column detail titles align with reading width');
+assert.equal(tree.props.children[1].props.children[0].props.onBack, undefined, 'Top-level category screens omit detail back button');
+assert.equal(backHandlers.at(-1)(), true, 'Android hardware back exits settings directly instead of looping to overview');
+assert.deepEqual(exited.at(-1), 'settings/about');
+assert.equal(renderWorkspace('settings/licenses', 'settings/about').props.children[1].props.children[0].props.maxWidth, 840, 'Open-source licenses share the unified settings title width');
 assert(!nodes(tree.props.children[0]).some(node => node.type === 'ContentTitleBar'), 'The title bar belongs only to the content pane');
-assert.equal(nodes(tree).filter(node => node.type === 'Scroll').length, 1);
-let buttons = nodes(tree).filter(node => node.type === 'Button');
+const renderedSidebar = SettingsSidebar(tree.props.children[0].props);
+assert.equal(nodes(renderedSidebar).filter(node => node.type === 'Scroll').length, 1);
+let buttons = nodes(renderedSidebar).filter(node => node.type === 'Button');
 assert(!buttons.some(node => nodes(node).some(child => child.props?.children === '기타')));
-const playback = buttons.find(node => nodes(node).some(child => child.props?.children === '재생 및 화면'));
-assert.equal(playback.props.accessibilityState.selected, true); playback.props.onPress(); assert.equal(calls.at(-1), '/settings/playback');
-calls.length = 0; tree = renderWorkspace('settings/playback');
-nodes(tree).find(node => node.type === 'Button' && node.props.accessibilityState.selected).props.onPress(); assert.equal(calls.length, 0, 'Selecting the current route does not add history entries');
-extras = true; tree = renderWorkspace('settings/other'); assert(nodes(tree).some(node => node.type === 'Button' && nodes(node).some(child => child.props?.children === '기타')));
-dimensions = { ...dimensions, width: 540 }; tree = renderWorkspace('settings/colors');
+calls.length = 0;
+const playbackButton = buttons.find(node => nodes(node).some(child => child.props?.children === '재생 및 화면'));
+playbackButton.props.onPress();
+assert.deepEqual(calls.at(-1), ['replace', '/settings/playback'], 'Category switching uses replace instead of stacking history');
+calls.length = 0;
+tree = renderWorkspace('settings/playback', 'settings');
+const playbackSidebar = SettingsSidebar(tree.props.children[0].props);
+nodes(playbackSidebar).find(node => node.type === 'Button' && node.props.accessibilityState?.selected).props.onPress();
+assert.equal(calls.length, 0, 'Selecting the current route does not add history entries');
+extras = true;
+tree = renderWorkspace('settings/other', 'settings');
+assert(nodes(SettingsSidebar(tree.props.children[0].props)).some(node => node.type === 'Button' && nodes(node).some(child => child.props?.children === '기타')));
+dimensions = { ...dimensions, width: 540 };
+tree = renderWorkspace('settings/colors', 'settings/playback');
+assert.equal(tree.props.children[0], false, 'Phone settings hide the tablet sidebar');
 assert.equal(nodes(tree).filter(node => node.type === 'Scroll').length, 0);
 assert.equal(tree.props.children[1].props.children[1], content, 'Resizing preserves the settings subtree');
 assert(!nodes(tree).some(node => node.type === 'ContentTitleBar'), 'Phone settings retain their native header');
@@ -79,12 +245,34 @@ const { SettingsPage } = read('src/features/settings/settings-ui.tsx', { ...base
 const sections = [1, 2, 3, 4].map(id => ({ type: 'Section', props: { id } }));
 dimensions = { ...dimensions, width: 1280 };
 tree = SettingsPage({ overview: true, children: sections });
-let cards = nodes(tree).find(node => node.type === 'View' && node.props.style?.flexWrap === 'wrap');
-assert.equal(cards.props.children.length, 4); assert.equal(cards.props.children[0].props.style.width, (1032 - 68) / 2);
-dimensions = { ...dimensions, width: 768, height: 1024 };
-tree = SettingsPage({ overview: true, children: sections });
-assert(!nodes(tree).some(node => node.props?.style?.flexWrap === 'wrap'), 'Narrower detail panes use one column');
+assert(!nodes(tree).some(node => node.props?.style?.flexDirection === 'row' && node.props?.style?.gap === 24), 'Unified tablet settings use a single centered column');
+let scrollView = nodes(tree).find(node => node.type === 'KeyboardScroll');
+assert.equal(scrollView.props.contentContainerStyle[0].maxWidth, 840);
+assert.equal(scrollView.props.contentContainerStyle[0].alignSelf, 'center');
+assert.equal(scrollView.props.contentContainerStyle[0].paddingHorizontal, 22);
 assert.deepEqual(nodes(tree).filter(node => node.type === 'Section').map(node => node.props.id), [1, 2, 3, 4]);
+dimensions = { ...dimensions, width: 540, height: 900 };
+tree = SettingsPage({ children: sections });
+scrollView = nodes(tree).find(node => node.type === 'KeyboardScroll');
+assert.equal(scrollView.props.contentContainerStyle[0].maxWidth, 840, 'Phone settings retain reading maxWidth');
+
+const { LicensesSettings } = read('src/features/settings/licenses-settings.tsx', {
+  ...base,
+  react: { useMemo: fn => fn(), useState: initial => [initial, () => {}] },
+  'react-native': { ...base['react-native'], FlatList: 'FlatList' },
+  '@/components/text-input': { TextInput: 'TextInput' },
+  '@/components/scroll-edge-fade': { ScrollEdgeFade: 'Fade' },
+  '@/assets/legal/notices.json': { entries: [], texts: {} },
+});
+const licensesTree = LicensesSettings();
+const licensesSearch = licensesTree.props.children[0];
+assert.equal(licensesSearch.props.style.maxWidth, 840, 'License search shares the reference content maxWidth');
+assert.equal(licensesSearch.props.style.alignSelf, 'center');
+assert.equal(licensesSearch.props.style.paddingHorizontal, 22);
+const licensesList = nodes(licensesTree).find(node => node.type === 'FlatList');
+assert.equal(licensesList.props.contentContainerStyle[0].maxWidth, 840, 'License list shares the reference content maxWidth');
+assert.equal(licensesList.props.contentContainerStyle[0].alignSelf, 'center');
+assert.equal(licensesList.props.contentContainerStyle[0].paddingHorizontal, 22);
 
 const sourceDefinitions = read('src/services/music-source.ts'), menuRules = read('src/features/settings/menu-layout.ts');
 let source = 'nas', selectedTab;

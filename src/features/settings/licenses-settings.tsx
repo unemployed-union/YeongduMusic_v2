@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ScrollEdgeFade } from '@/components/scroll-edge-fade';
 import { useColors } from '@/theme/tokens';
+import { SETTINGS_CONTENT_FRAME } from '@/theme/layout';
 import notices from '@/assets/legal/notices.json';
 
 export function LicensesSettings() {
@@ -107,15 +108,15 @@ export function LicensesSettings() {
 }
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  search: { paddingHorizontal: 22, paddingTop: 16, paddingBottom: 12, gap: 12 },
+  search: { ...SETTINGS_CONTENT_FRAME, paddingTop: 16, paddingBottom: 12, gap: 12 },
   intro: { fontSize: 13, lineHeight: 20 },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, minHeight: 46, fontSize: 14 },
-  list: { paddingHorizontal: 22, paddingTop: 16 },
-  card: { borderWidth: 1, borderRadius: 15, overflow: 'hidden', marginBottom: 12 },
+  list: { ...SETTINGS_CONTENT_FRAME, paddingTop: 16 },
+  card: { width: '100%', borderWidth: 1, borderRadius: 15, overflow: 'hidden', marginBottom: 12 },
   row: { padding: 15, minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  copy: { flex: 1 },
-  title: { fontSize: 15, fontWeight: '600' },
-  meta: { fontSize: 12, lineHeight: 18, marginTop: 5 },
-  details: { borderTopWidth: StyleSheet.hairlineWidth, padding: 15 },
-  license: { fontSize: 12, lineHeight: 19, marginTop: 14 },
+  copy: { flex: 1, minWidth: 0 },
+  title: { fontSize: 15, fontWeight: '600', flexShrink: 1 },
+  meta: { fontSize: 12, lineHeight: 18, marginTop: 5, flexShrink: 1 },
+  details: { borderTopWidth: StyleSheet.hairlineWidth, padding: 15, minWidth: 0 },
+  license: { fontSize: 12, lineHeight: 19, marginTop: 14, flexShrink: 1 },
 });

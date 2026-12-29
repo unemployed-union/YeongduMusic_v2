@@ -36,6 +36,16 @@ export const SETTINGS_SCREENS = [
     backTitle: '클라우드 연결',
   },
   {
+    name: 'settings/modules/index',
+    title: '확장 모듈',
+    backTitle: '클라우드 연결',
+  },
+  {
+    name: 'settings/modules/[id]',
+    title: '모듈 설정',
+    backTitle: '확장 모듈',
+  },
+  {
     name: 'settings/playback',
     title: '재생 및 화면',
     backTitle: '설정',
@@ -76,9 +86,14 @@ export const SETTINGS_SCREENS = [
     backTitle: '뒤로',
   },
   {
+    name: 'settings/about',
+    title: '앱 정보',
+    backTitle: '설정',
+  },
+  {
     name: 'settings/licenses',
     title: '오픈소스 라이선스',
-    backTitle: '설정',
+    backTitle: '앱 정보',
   },
   {
     name: 'settings/other',

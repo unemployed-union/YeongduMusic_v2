@@ -43,7 +43,7 @@ assert.equal(library.screens['artist/[id]'].path, 'artist/:id');
 assert.equal(config.screens['album/[id]'], undefined);
 assert.equal(config.screens['artist/[id]'], undefined);
 assert.ok(config.screens.player, 'Player remains outside tabs as a full-screen modal');
-for (const route of ['settings/cloud', 'settings/cloud/synology', 'settings/cloud/google-drive', 'settings/playback', 'settings/library', 'settings/bottom-menu', 'settings/player-menu', 'settings/other', 'settings/playlist-backup']) {
+for (const route of ['settings/cloud', 'settings/cloud/synology', 'settings/cloud/google-drive', 'settings/playback', 'settings/library', 'settings/bottom-menu', 'settings/player-menu', 'settings/other', 'settings/playlist-backup', 'settings/about', 'settings/licenses']) {
   assert.equal(settingsGroup.screens[route].path, route, 'Settings destinations resolve through the real route tree');
 }
 
@@ -155,8 +155,10 @@ const SettingsButton = renderModule('src/components/settings-button.tsx', { ...u
   react: { ...ui.react, useCallback: fn => fn, useEffect: () => {} },
   '@/stores/hidden-feature-access': { useHiddenFeatureAccess: Object.assign(() => ({ ready: true, enabled: false, quickHideEnabled: true, load: async () => {} }), { getState: () => ({ ready: true, enabled: false, quickHideEnabled: true, load: async () => {} }) }) },
   '@/features/hidden-music/quick-hide': { quickHide: async () => {} },
+  '@/features/settings/ios-system-settings': { isIosSystemSettingsAvailable: false },
+  '@/features/settings/settings-navigation-state': { getInitialTabletSettingsHref: () => '/settings/playback' },
   '@/components/text': { Text: 'Text' },
-  'react-native': { ...ui['react-native'], Keyboard: { dismiss: () => settingsActions.push('dismiss') } },
+  'react-native': { ...ui['react-native'], Platform: { OS: 'ios' }, Keyboard: { dismiss: () => settingsActions.push('dismiss') } },
   'expo-router': { router: { push: route => settingsActions.push(route) }, useFocusEffect: () => {} },
 }).SettingsButton;
 const button = SettingsButton();
@@ -169,43 +171,56 @@ const titleRow = nodes(header).find(node => node.props?.children?.includes?.(but
 assert.ok(titleRow && titleRow.props.children[1] === button, 'Settings sits to the right of the heading');
 assert.ok(!fs.readFileSync(path.join(root, 'src/app/(tabs)/(library)/index.tsx'), 'utf8').includes('내 플레이리스트'), 'Library no longer duplicates the playlist tab');
 
-const settingsUI = { SettingsLink: 'SettingsLink', SettingsPage: 'SettingsPage', SettingsSection: 'SettingsSection' };
+const settingsUI = { SettingsLink: 'SettingsLink', SettingsPage: 'SettingsPage', SettingsSection: 'SettingsSection', SettingsNativeContent: 'SettingsNativeContent' };
+const settingsNavigation = require('./test-source-loader.cjs').loadSource('src/features/settings/settings-navigation.ts', {
+  '@/theme/layout': require('./test-source-loader.cjs').loadSource('src/theme/layout.ts'),
+});
 let extrasEnabled = false;
 const settingsMocks = { ...ui,
   react: { ...ui.react, useState: initial => [initial, () => {}], useEffect: () => {} },
+  'expo-constants': { __esModule: true, default: { expoConfig: { version: '1.0.0' } } },
+  '@/components/sidebar-header': { resolveAppBrandName: () => '영두뮤직' },
   '@/components/toast-notice': { ToastNotice: 'ToastNotice' },
+  '@/features/settings/settings-navigation': settingsNavigation,
   '@/features/settings/menu-layout-settings': { MenuLayoutSettings: 'MenuLayoutSettings' },
   '@/features/settings/settings-ui': settingsUI,
   '@/features/settings/version-settings': { VersionSettings: 'VersionSettings' },
+  './settings-menu-layout': { SETTINGS_MENU_ICON_INSET: 17, settingsMenuStyles: { row: {}, icon: {} }, useSettingsMenuIconStyle: () => ({}) },
+  './settings-ui': settingsUI,
+  './version-settings': { VersionSettings: 'VersionSettings' },
   '@/features/library/album-display-settings': { AlbumDisplaySettings: 'AlbumDisplaySettings' },
   '@/features/metadata/web-metadata-settings': { WebMetadataSettings: 'WebMetadataSettings' },
   '@/stores/hidden-feature-access': { useHiddenFeatureAccess: selector => selector({ ready: true, enabled: extrasEnabled }) },
 };
 const Settings = renderModule('src/app/(settings)/settings/index.tsx', settingsMocks).default;
+const About = renderModule('src/features/settings/about-settings.tsx', settingsMocks).AboutSettings;
 let settingsToast = null;
-const ToastSettings = renderModule('src/app/(settings)/settings/index.tsx', { ...settingsMocks, react: { ...settingsMocks.react,
-  useState: () => [settingsToast, value => { settingsToast = value; }] } }).default;
-nodes(ToastSettings()).find(node => node.type === 'VersionSettings').props.onToast('숨김 설정 열림');
-const toastedPage = ToastSettings(); assert.equal(toastedPage.props.overlay.type, 'ToastNotice'); assert.equal(toastedPage.props.overlay.props.message, '숨김 설정 열림');
+const ToastAbout = renderModule('src/features/settings/about-settings.tsx', { ...settingsMocks, react: { ...settingsMocks.react,
+  useState: () => [settingsToast, value => { settingsToast = value; }] } }).AboutSettings;
+nodes(ToastAbout()).find(node => node.type === 'VersionSettings').props.onToast('숨김 설정 열림');
+const toastedPage = ToastAbout(); assert.equal(toastedPage.props.overlay.type, 'ToastNotice'); assert.equal(toastedPage.props.overlay.props.message, '숨김 설정 열림');
 assert(!nodes(toastedPage.props.children).some(node => node.type === 'ToastNotice'), 'The notice is outside clipped settings groups and the scroll content');
 const links = tree => nodes(tree).filter(node => node.type === 'SettingsLink').map(node => [node.props.title, node.props.href]);
-assert.deepEqual(links(Settings()), [['클라우드 연결', '/settings/cloud'], ['재생 및 화면', '/settings/playback'], ['햅틱 피드백', '/settings/haptics'], ['하단 메뉴', '/settings/bottom-menu'], ['보관함', '/settings/library'], ['설정 백업 및 복구', '/settings/backup'], ['플레이리스트 백업 및 복구', '/settings/playlist-backup'], ['오픈소스 라이선스', '/settings/licenses']]);
+assert.deepEqual(links(Settings()), [['클라우드 연결', '/settings/cloud'], ['확장 모듈', '/settings/modules'], ['재생 및 화면', '/settings/playback'], ['햅틱 피드백', '/settings/haptics'], ['하단 메뉴', '/settings/bottom-menu'], ['보관함 설정', '/settings/library'], ['설정 백업 및 복구', '/settings/backup'], ['플레이리스트 백업 및 복구', '/settings/playlist-backup'], ['앱 정보', '/settings/about']]);
+assert.deepEqual(links(About()), [['오픈소스 라이선스', '/settings/licenses']]);
 const backupCategory = nodes(Settings()).find(node => node.type === 'SettingsSection' && node.props.title === '백업 및 복구');
 assert.ok(backupCategory, 'Settings exposes a dedicated backup category');
 assert.deepEqual(links(backupCategory), [['설정 백업 및 복구', '/settings/backup'], ['플레이리스트 백업 및 복구', '/settings/playlist-backup']]);
 assert.ok(nodes(Settings()).find(node => node.type === 'SettingsLink' && node.props.href === '/settings/cloud').props.description.includes('S3'));
 extrasEnabled = true;
 assert.deepEqual(links(Settings()).find(([title]) => title === '기타'), ['기타', '/settings/other']);
-assert.ok(nodes(Settings()).some(node => node.type === 'VersionSettings'), 'Version activation stays on the main settings page');
+assert.ok(nodes(About()).some(node => node.type === 'VersionSettings'), 'Version activation lives inside App Info');
 const CloudSettings = renderModule('src/app/(settings)/settings/cloud.tsx', { ...settingsMocks,
   '@/stores/auth': { useAuthStore: select => select({ mode: 'setup', session: null }) },
   '@/stores/google-drive': { useGoogleDriveStore: select => select({ account: null }) },
+  '@/services/modules/module-manager': { useModuleStore: select => select({ modules: {} }) },
 }).default;
-assert.deepEqual(links(CloudSettings()), [['Synology', '/settings/cloud/synology'], ['Jellyfin', '/settings/cloud/jellyfin'], ['S3 호환 저장소', '/settings/cloud/s3'], ['Google Drive', '/settings/cloud/google-drive'], ['네이버 MYBOX', '/settings/cloud/mybox']]);
+assert.deepEqual(links(CloudSettings()), [['Synology', '/settings/cloud/synology'], ['Jellyfin', '/settings/cloud/jellyfin'], ['S3 호환 저장소', '/settings/cloud/s3'], ['Google Drive', '/settings/cloud/google-drive'], ['네이버 MYBOX', '/settings/cloud/mybox'], ['확장 모듈', '/settings/modules']]);
 const serviceIcons = nodes(CloudSettings()).filter(node => node.type === 'SettingsLink').map(node => node.props.icon);
 assert.equal(new Set(serviceIcons).size, serviceIcons.length, 'Different cloud services have distinguishable icons');
 const openedSettings = [];
 const SettingsLink = renderModule('src/features/settings/settings-ui.tsx', { ...ui,
+  react: { ...ui.react, isValidElement: value => Boolean(value && typeof value === 'object' && 'type' in value) },
   './settings-menu-layout': { useSettingsMenuIconStyle: () => ({}), settingsMenuStyles: { row: {}, icon: {} } },
   'expo-router': { router: { push: href => openedSettings.push(href) } },
   'react-native-keyboard-controller': { KeyboardAwareScrollView: 'Scroll' },

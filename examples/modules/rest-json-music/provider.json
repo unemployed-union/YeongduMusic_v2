@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "baseUrlSetting": "baseUrl",
+  "auth": {
+    "type": "bearer",
+    "tokenSetting": "apiToken"
+  },
+  "endpoints": {
+    "health": {
+      "request": { "endpoint": "/api/health", "method": "GET" }
+    },
+    "songs": {
+      "request": { "endpoint": "/api/songs", "method": "GET" },
+      "pagination": {
+        "mode": "offset",
+        "offsetParam": "offset",
+        "limitParam": "limit",
+        "pageSize": 50
+      },
+      "response": {
+        "itemsPath": "tracks",
+        "totalPath": "total",
+        "fields": {
+          "id": { "path": "id", "type": "string" },
+          "title": { "path": "title", "type": "string" },
+          "artist": { "path": "artistName", "fallbackPaths": ["artist"], "default": "Unknown", "type": "string" },
+          "album": { "path": "albumTitle", "fallbackPaths": ["album"], "default": "Singles", "type": "string" },
+          "duration": { "path": "durationMs", "default": 0, "type": "duration-ms" },
+          "year": { "path": "releasedAt", "type": "iso-date" },
+          "artworkUrl": { "path": "coverPath", "type": "url" }
+        }
+      }
+    },
+    "search": {
+      "request": {
+        "endpoint": "/api/search",
+        "method": "GET",
+        "query": { "q": "{{$params.query}}" }
+      },
+      "response": {
+        "itemsPath": "tracks",
+        "totalPath": "total",
+        "fields": {
+          "id": { "path": "id", "type": "string" },
+          "title": { "path": "title", "type": "string" },
+          "artist": { "path": "artistName", "default": "Unknown", "type": "string" },
+          "album": { "path": "albumTitle", "default": "Singles", "type": "string" },
+          "duration": { "path": "durationMs", "default": 0, "type": "duration-ms" }
+        }
+      }
+    },
+    "playlists": {
+      "request": { "endpoint": "/api/playlists", "method": "GET" },
+      "response": {
+        "itemsPath": "playlists",
+        "totalPath": "total",
+        "fields": {
+          "id": { "path": "id", "type": "string" },
+          "name": { "path": "name", "type": "string" },
+          "songCount": { "path": "count", "type": "number" },
+          "readOnly": { "default": true, "type": "boolean" }
+        }
+      }
+    },
+    "playlistSongs": {
+      "request": {
+        "endpoint": "/api/playlists/{{$params.playlistId}}/tracks",
+        "method": "GET"
+      },
+      "response": {
+        "itemsPath": "tracks",
+        "totalPath": "total",
+        "fields": {
+          "id": { "path": "id", "type": "string" },
+          "title": { "path": "title", "type": "string" },
+          "artist": { "path": "artistName", "default": "Unknown", "type": "string" },
+          "album": { "path": "albumTitle", "default": "Singles", "type": "string" },
+          "duration": { "path": "durationMs", "default": 0, "type": "duration-ms" }
+        }
+      }
+    },
+    "playback": {
+      "playbackKind": "direct-audio",
+      "staticPlaybackTemplate": "/api/stream/{{$params.songId}}.wav"
+    }
+  }
+}

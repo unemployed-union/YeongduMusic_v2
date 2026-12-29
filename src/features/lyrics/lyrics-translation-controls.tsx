@@ -9,10 +9,12 @@ export function LyricsTranslationControls({
   translation,
   trailingAction,
   trailingContent,
+  bottomSpacing = 7,
 }: {
   translation: ReturnType<typeof useLyricsTranslation>;
   trailingAction?: ReactNode;
   trailingContent?: ReactNode;
+  bottomSpacing?: number;
 }) {
   const [expanded, setExpanded] = useState(false);
   const { preferences } = translation;
@@ -45,7 +47,7 @@ export function LyricsTranslationControls({
     translationButtonLabel = '번역';
   }
   return (
-    <View style={styles.body}>
+    <View style={[styles.body, { marginBottom: bottomSpacing }]}>
       <View style={styles.actions}>
         <Pressable
           accessibilityRole="button"

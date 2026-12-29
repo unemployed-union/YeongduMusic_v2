@@ -5,7 +5,19 @@ const PLAYER_FOOTER_SPACE = 44 + 31;
 export const playerScreenStyles = StyleSheet.create({
   player: { flex: 1 },
   body: { flex: 1, minHeight: 0, alignSelf: 'center' },
+  primaryPane: { flexGrow: 0, flexShrink: 0, minHeight: 0, alignItems: 'center' },
+  primaryScroll: { flex: 1, width: '100%' },
   primaryContent: { flexGrow: 1 },
+  primarySplitStatic: { flex: 1, width: '100%', alignItems: 'center' },
+  primarySplitContent: { flexGrow: 1, alignItems: 'center' },
+  primarySplitScrollContent: { flexGrow: 1, alignItems: 'center', paddingVertical: 4 },
+  primarySplitColumn: {
+    flexGrow: 1,
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 16,
+  },
+  primaryColumn: { alignItems: 'center' },
   secondary: { flex: 1, minWidth: 0 },
   focusedStage: {
     flex: 1,
@@ -23,6 +35,7 @@ export const playerScreenStyles = StyleSheet.create({
     justifyContent: 'center',
   },
   compactBottom: { paddingBottom: 8 },
+  splitBottom: { paddingBottom: 0, width: '100%' },
   artContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   screen: { flex: 1, paddingHorizontal: SIDE_PADDING, justifyContent: 'space-between' },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

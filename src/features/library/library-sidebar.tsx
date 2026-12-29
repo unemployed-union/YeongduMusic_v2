@@ -3,7 +3,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Text } from '@/components/text';
 import { useColors } from '@/theme/tokens';
 import { useLocalMusicStore } from '@/stores/local-music';
-import { musicSourceLabels, musicSourceIcons as sourceIcons } from '@/services/music-source';
+import {
+  fallbackMusicSourceIcon,
+  fallbackMusicSourceLabel,
+} from '@/services/music-source';
 import { playHaptic } from '@/services/haptics';
 import { MENU_LABELS } from '@/features/settings/menu-layout';
 import type { LibraryTab } from './library-page';
@@ -125,14 +128,14 @@ export function LibrarySidebar({
               }}
             >
               <Ionicons
-                name={sourceIcons[value]}
+                name={fallbackMusicSourceIcon(value) as keyof typeof Ionicons.glyphMap}
                 size={19}
                 color={isSelected ? colors.tint : colors.muted}
               />
               <Text
                 style={[styles.sourceLabel, { color: isSelected ? colors.tint : colors.text }]}
               >
-                {musicSourceLabels[value]}
+                {fallbackMusicSourceLabel(value)}
               </Text>
             </Pressable>
           );

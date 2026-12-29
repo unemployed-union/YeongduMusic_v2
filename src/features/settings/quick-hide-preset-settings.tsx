@@ -1,6 +1,7 @@
 import { ScrollEdgeFade } from '@/components/scroll-edge-fade';
 import { Text } from '@/components/text';
 import { useColors } from '@/theme/tokens';
+import { SETTINGS_CONTENT_FRAME } from '@/theme/layout';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
@@ -164,7 +165,7 @@ export function QuickHidePresetSettings() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  list: { flexGrow: 1, padding: 22, paddingTop: 16, paddingBottom: 32 },
+  list: { flexGrow: 1, ...SETTINGS_CONTENT_FRAME, paddingTop: 16, paddingBottom: 32 },
   sectionTitle: { fontSize: 17, fontWeight: '700', marginTop: 10, marginBottom: 8 },
   status: { paddingVertical: 16 },
   note: { fontSize: 13, lineHeight: 20, marginBottom: 18 },

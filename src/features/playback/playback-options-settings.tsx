@@ -17,7 +17,7 @@ export function PlaybackOptionsSettings() {
   const disabled = !preferences.ready || preferences.loading;
   const equalizerDisabled = Platform.OS !== 'android';
   return (
-    <View>
+    <View style={styles.root}>
       <Text style={[styles.section, { color: colors.muted }]}>화면 및 오디오</Text>
       <View
         style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.separator }]}
@@ -107,7 +107,8 @@ export function PlaybackOptionsSettings() {
   );
 }
 const styles = StyleSheet.create({
-  section: { fontSize: 12, fontWeight: '800', letterSpacing: 1.2, marginTop: 34, marginBottom: 12 },
+  root: { marginBottom: 24 },
+  section: { fontSize: 12, fontWeight: '800', letterSpacing: 1.2, marginTop: 0, marginBottom: 12 },
   card: { borderWidth: 1, borderRadius: 15, overflow: 'hidden' },
   copy: { flex: 1 },
   title: { fontSize: 16, fontWeight: '600' },

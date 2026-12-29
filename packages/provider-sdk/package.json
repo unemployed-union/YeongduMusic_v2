@@ -1,0 +1,23 @@
+{
+  "name": "@yeongdumusic/provider-sdk",
+  "version": "1.0.0",
+  "description": "Official YeongduMusic Extensible Provider SDK",
+  "license": "MIT",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "bin": {
+    "ydmodule": "./bin/ydmodule.cjs"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "files": [
+    "src",
+    "bin",
+    "templates"
+  ]
+}

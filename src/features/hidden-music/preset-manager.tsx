@@ -3,6 +3,7 @@ import { AsyncState } from '@/components/async-state';
 import { ScrollEdgeFade } from '@/components/scroll-edge-fade';
 import { Text } from '@/components/text';
 import { useColors } from '@/theme/tokens';
+import { SETTINGS_CONTENT_FRAME } from '@/theme/layout';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { PresetEditor } from './preset-editor';
@@ -210,7 +211,7 @@ export function PresetManager() {
 }
 
 const styles = StyleSheet.create({
-  list: { flexGrow: 1, padding: 22, paddingTop: 16, paddingBottom: 40 },
+  list: { flexGrow: 1, ...SETTINGS_CONTENT_FRAME, paddingTop: 16, paddingBottom: 40 },
   heading: { fontSize: 26, fontWeight: '800', marginBottom: 10 },
   note: { fontSize: 13, lineHeight: 20, marginBottom: 14 },
   lockRow: {

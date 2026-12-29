@@ -1,7 +1,10 @@
 export type StreamingQuality = 'original' | 'mp3';
 
-export type MusicSourceFilter = 'all' | 'nas' | 'local' | 'drive' | 's3' | 'mybox' | 'jellyfin';
-export type MusicProviderId = Exclude<MusicSourceFilter, 'all'>;
+export type BuiltInProviderId = 'nas' | 'local' | 'drive' | 's3' | 'mybox' | 'jellyfin';
+export type DynamicProviderId = `module:${string}`;
+export type MusicProviderId = BuiltInProviderId | DynamicProviderId;
+export type MusicSourceFilter = 'all' | MusicProviderId;
+export type PlaybackKind = 'direct-audio' | 'local-file' | 'embedded-player' | 'external-link';
 export type MusicEntityRef = {
   providerId: MusicProviderId;
   accountScope: string;
@@ -104,6 +107,16 @@ export type Song = {
       s3?: never;
       nasId?: never;
     }
+  | {
+      source: DynamicProviderId;
+      ref: MusicEntityRef;
+      playbackKind?: PlaybackKind;
+      local?: never;
+      drive?: never;
+      s3?: never;
+      mybox?: never;
+      nasId?: never;
+    }
 );
 
 export type Album = {
@@ -121,7 +134,10 @@ export type Page<T> = { items: T[]; total: number; stale?: boolean };
 export type PageRequest = { offset: number; limit: number; signal?: AbortSignal };
 export type UriSource = { uri: string; headers?: Record<string, string> };
 export type PlaybackSource = {
+  kind?: PlaybackKind;
   uri?: string;
+  embedUrl?: string;
+  externalUrl?: string;
   assetId?: number;
   headers?: Record<string, string>;
   positionOffset?: number;

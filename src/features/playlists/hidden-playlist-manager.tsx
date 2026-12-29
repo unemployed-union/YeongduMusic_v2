@@ -2,6 +2,7 @@ import { AnimatedSwitch as Switch } from '@/components/animated-switch';
 import { ScrollEdgeFade } from '@/components/scroll-edge-fade';
 import { Text } from '@/components/text';
 import { useColors } from '@/theme/tokens';
+import { SETTINGS_CONTENT_FRAME } from '@/theme/layout';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useHiddenPlaylistManager } from './use-hidden-playlist-manager';
@@ -125,7 +126,7 @@ export function HiddenPlaylistManager() {
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 22 },
   retry: { padding: 16 },
-  list: { flexGrow: 1, padding: 22, paddingTop: 16, paddingBottom: 40 },
+  list: { flexGrow: 1, ...SETTINGS_CONTENT_FRAME, paddingTop: 16, paddingBottom: 40 },
   heading: { fontSize: 26, fontWeight: '800', marginBottom: 10 },
   note: { fontSize: 13, lineHeight: 20, marginBottom: 18 },
   card: {
