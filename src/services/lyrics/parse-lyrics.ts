@@ -42,9 +42,15 @@ export function parseLyrics(raw: string, provider: LyricsProvider): LyricsDocume
     }
     return { provider, kind: 'synced', lines: merged };
   }
-  const plain = rows
-    .map((row) => row.replace(/\[(?:ar|ti|al|by|offset|length|re|ve):[^\]]*\]/gi, '').trim())
-    .filter(Boolean);
+  const plain = rows.map((row) =>
+    row.replace(/\[(?:ar|ti|al|by|offset|length|re|ve):[^\]]*\]/gi, '').trim(),
+  );
+  // Retain stanza breaks but discard empty margins and metadata-only headers.
+  const first = plain.findIndex(Boolean);
+  plain.splice(0, first < 0 ? plain.length : first);
+  while (plain.length && !plain.at(-1)) {
+    plain.pop();
+  }
   return {
     provider,
     kind: plain.length ? 'plain' : 'missing',

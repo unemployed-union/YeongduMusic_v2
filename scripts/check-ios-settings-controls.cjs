@@ -23,6 +23,7 @@ const status = {
 };
 const seek = { ...status, playOnSeek: false, setPlayOnSeek: action('seek') };
 const lyrics = {
+  engine: loadSource('src/services/lyrics/translation-models.ts').defaultEngine,
   ...status,
   enabled: true,
   options: { source: 'en', target: 'ko' },
@@ -433,6 +434,38 @@ async function main() {
   assert.equal(find(connectedTree, 'Button', 'NAS 연결 해제').props.role, 'destructive');
   find(connectedTree, 'Button', '다시 로그인').props.onPress();
   assert.deepEqual(connectedRoutes, [loginState], 'An authenticated user can re-login without changing the NAS URI');
+
+  const aiState = {
+    ...lyrics,
+    engine: { ...lyrics.engine, provider: 'openai', quality: 'custom' },
+    configure: action('engine'),
+  };
+  const ai = harness({
+    '@/stores/lyrics-translation': { useLyricsTranslationStore: useStore(aiState) },
+    '@/services/lyrics/translation-api': { changeKey: action('save-key') },
+    '@/services/lyrics/translation-service': {},
+    '@/services/lyrics/translation-cache': {},
+    '@/services/lyrics/translation-providers': {
+      translationProvider: () => ({ models: loadSource('src/services/lyrics/translation-models.ts').models.openai }),
+    },
+    './translation-consent': {},
+  });
+  const Detail = ai.load('src/app/(settings)/settings/translation.tsx').default;
+  let detail = ai.render(() => Detail());
+  assert(!nodes(detail).some(node => node.type === 'SwiftRNHostView'));
+  assert.equal(find(detail, 'Picker', '모델 ID').props.selection, 'gpt-6-luna');
+  assert.equal(find(detail, 'Picker', '추론 수준').props.selection, 'none');
+  find(detail, 'Picker', '서비스').props.onSelectionChange('gemini');
+  assert.equal(calls.find(call => call[0] === 'engine')[1].provider, 'gemini');
+  assert.equal(find(detail, 'SecureField').props.text.get(), '');
+  find(detail, 'SecureField').props.onTextChange('test-input-only');
+  detail = ai.render(() => Detail());
+  assert(blocked(find(detail, 'Button', '저장된 키로 연결 테스트')));
+  find(detail, 'Button', '키 저장 또는 교체').props.onPress();
+  await Promise.resolve();
+  detail = ai.render(() => Detail());
+  assert.equal(find(detail, 'SecureField').props.text.get(), '');
+  assert.equal(calls.find(call => call[0] === 'save-key')[1], 'openai');
 
   const playback = harness();
   const Playback = playback.load('src/app/(settings)/settings/playback.tsx').default;

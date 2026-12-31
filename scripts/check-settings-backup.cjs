@@ -25,7 +25,10 @@ const hapticRules = load('src/features/haptics/preferences.ts');
 const favoriteDisplayRules = load('src/features/favorites/display-preferences.ts');
 const blurRules = load('src/features/settings/blur-preferences.ts');
 const appearanceRules = load('src/theme/appearance.ts');
+const { loadSource } = require('./test-source-loader.cjs');
+const translationRules = loadSource('src/features/lyrics/translation-preferences.ts');
 const format = load('src/features/settings/backup-format.ts', {
+  '@/features/lyrics/translation-preferences': translationRules,
   '@/features/haptics/preferences': hapticRules,
   './menu-layout': menuRules,
   '@/features/hidden-music/rules': hiddenRules, '@/features/playlists/rules': playlistRules, '@/services/local-music/folders': folders,
@@ -77,7 +80,10 @@ const playlistMocks = {
   },
 };
 const playlists = load('src/stores/playlists.ts', playlistMocks).usePlaylistStore;
+const translations = loadSource('src/stores/lyrics-translation.ts', { ...themeMocks, zustand: { create } });
 const service = load('src/services/settings-backup.ts', {
+  '@/stores/lyrics-translation': translations,
+  '@/features/lyrics/translation-preferences': translationRules,
   '@/stores/appearance-preferences': { useAppearancePreferences: appearance },
   '@/stores/blur-preferences': { useBlurPreferences: blur },
   '@/stores/favorite-display-preferences': { useFavoriteDisplayPreferences: favoriteDisplay },
@@ -119,7 +125,20 @@ async function main() {
   assert.equal(display.getState().hideArtwork, true); assert.equal(library.getState().includeFolderAlbums, false);
   assert.equal(streaming.getState().quality, 'mp3'); assert.deepEqual(exclusions.getState().folders, ['/storage/primary/Music/제외']);
   const restored = JSON.parse(await service.createSettingsBackup());
-  assert.deepEqual(restored.preferences, { ...clean.preferences, playOnSeek: false, groupAlbumsByTitle: false, menus: menus.getState().layout, themeMode: 'auto', libraryDetails: { artistPhotos: true, albumColors: true }, haptics: hapticRules.DEFAULT_HAPTIC_PREFERENCES, favoriteDisplay: favoriteDisplayRules.DEFAULT_FAVORITE_DISPLAY, blurEnabled: true, blur: blurRules.DEFAULT_BLUR_PREFERENCES, appearance: appearanceRules.DEFAULT_APPEARANCE }, 'Round trip includes all general settings');
+  assert.deepEqual(restored.preferences, { ...clean.preferences, translation: { enabled: true, engine: loadSource('src/services/lyrics/translation-models.ts').defaultEngine, options: {source:'en',target:'ko'} }, playOnSeek: false, groupAlbumsByTitle: false, menus: menus.getState().layout, themeMode: 'auto', libraryDetails: { artistPhotos: true, albumColors: true }, haptics: hapticRules.DEFAULT_HAPTIC_PREFERENCES, favoriteDisplay: favoriteDisplayRules.DEFAULT_FAVORITE_DISPLAY, blurEnabled: true, blur: blurRules.DEFAULT_BLUR_PREFERENCES, appearance: appearanceRules.DEFAULT_APPEARANCE }, 'Round trip includes all general settings');
+  const translation = restored.preferences.translation;
+  const custom = {
+    ...translation.engine, provider: 'gemini', quality: 'custom', detect: false,
+    gemini: {model: 'gemini-3.6-flash', effort: 'medium'},
+  };
+  const imported = { ...translation, apiKey: 'never-export', consent: 'never-export',
+    engine: {...custom, gemini: {...custom.gemini, key: 'never-export'}} };
+  await service.restoreSettingsBackup({...clean, preferences:{...clean.preferences, translation: imported}}, false);
+  await service.restoreSettingsBackup(clean, false);
+  const savedAI = await service.createSettingsBackup();
+  assert.deepEqual(JSON.parse(savedAI).preferences.translation.engine, custom, 'Old backups preserve saved model and effort');
+  assert(!savedAI.includes('never-export'), 'Strip extra keys and consent even inside model settings');
+  await translations.useLyricsTranslationStore.getState().restore(translation);
   const groupingBackup = { ...clean, preferences: { ...clean.preferences, groupAlbumsByTitle: true } };
   await service.restoreSettingsBackup(groupingBackup, false);
   assert.equal(JSON.parse(await service.createSettingsBackup()).preferences.groupAlbumsByTitle, true);

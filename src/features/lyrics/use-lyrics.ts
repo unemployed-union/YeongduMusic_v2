@@ -1,3 +1,4 @@
+import { offlineLyrics } from '@/services/lyrics/translation-cache';
 import { useQuery } from '@tanstack/react-query';
 import { providerForSong } from '@/services/music-providers/registry';
 import { useProviderStates } from '@/features/library/use-source-libraries';
@@ -18,7 +19,18 @@ export function useLyrics(
   const state = provider.getState();
   const trackDuration = Math.round(duration || song.duration || 0);
   const selectedSource = source === 'nas' && !provider.lyrics ? 'auto' : source;
-  return useQuery({
+  const identity = JSON.stringify([
+    provider.id,
+    state.scope,
+    song.id,
+    song.ref,
+    song.title,
+    song.artist,
+    song.album,
+    song.duration,
+    selectedSource,
+  ]);
+  const live = useQuery({
     queryKey: [
       'lyrics',
       provider.id,
@@ -66,4 +78,17 @@ export function useLyrics(
       );
     },
   });
+  const fallback = !live.data && (live.isError || live.isPaused || !state.connected);
+  const stored = useQuery({
+    queryKey: ['offline-lyrics', identity],
+    queryFn: async () => (await offlineLyrics(identity)) ?? null,
+    enabled: visible && fallback,
+    networkMode: 'always',
+    gcTime: 0,
+    retry: false,
+  });
+  if (fallback && stored.data) {
+    return { ...live, identity, data: stored.data, isPending: false, offline: true };
+  }
+  return { ...live, identity, offline: false };
 }

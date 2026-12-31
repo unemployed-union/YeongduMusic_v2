@@ -36,6 +36,7 @@ export function withTranslationLanguage(
   options: TranslationOptions,
   field: keyof TranslationOptions,
   language: TranslationLanguage,
+  autoDetect = false,
 ): TranslationOptions {
   if (field === 'source') {
     return {
@@ -44,6 +45,9 @@ export function withTranslationLanguage(
     };
   }
   if (language === options.source) {
+    if (autoDetect) {
+      return { source: options.target, target: language };
+    }
     return options;
   }
   return { ...options, target: language };

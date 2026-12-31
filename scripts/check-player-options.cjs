@@ -117,7 +117,7 @@ async function main() {
   panel = LyricsPanel(panelProps); findAll(panel, 'Pressable').find(node => node.props.accessibilityLabel === '가사 다시 찾기').props.onPress(); assert.equal(retries, 1);
   result = { ...result, isFetching: true }; panel = LyricsPanel(panelProps); assert.equal(findAll(panel, 'Spinner').length, 2); assert(!findAll(panel, 'Text').some(node => node.props.children === '이 곡의 가사를 찾지 못했어요'));
   result = { ...result, isFetching: false, isError: true, error: new Error('retry failed') }; panel = LyricsPanel(panelProps); assert(findAll(panel, 'Text').some(node => node.props.children === 'retry failed'));
-  search = false; result = { ...result, isError: false }; LyricsPanel({ ...panelProps, source: 'nas' }).props.children[0].props.children[1].props.onPress(); assert.equal(search, false); assert.equal(retries, 2);
+  search = false; result = { ...result, isError: false }; findAll(LyricsPanel({ ...panelProps, source: 'nas' }), 'Pressable').find(node => node.props.accessibilityLabel === '가사 다시 찾기').props.onPress(); assert.equal(search, false); assert.equal(retries, 2);
   result = { ...result, data: { kind: 'plain', lines: [{ id: 'first', time: null, text: 'Original lyrics' }], provider: 'lrclib' } };
   assert.equal(findAll(LyricsPanel(panelProps), 'TranslationControls').length, 1);
   translation.enabled = false; const disabledPanel = LyricsPanel(panelProps);

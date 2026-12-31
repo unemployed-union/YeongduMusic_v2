@@ -1,3 +1,4 @@
+import { parseTranslationPreferences, type TranslationPreferences } from '@/features/lyrics/translation-preferences';
 import { parseProfile } from '@/features/hidden-music/rules';
 import { parsePlaylists } from '@/features/playlists/rules';
 import { localFolderKey } from '@/services/local-music/folders';
@@ -32,6 +33,7 @@ export type SettingsBackup = {
     groupAlbumsByTitle?: boolean;
     playOnSeek?: boolean;
     menus?: MenuLayout;
+    translation?: TranslationPreferences;
     themeMode?: ThemeMode;
     libraryDetails?: LibraryDetailPreferences;
     haptics?: HapticPreferences;
@@ -130,6 +132,9 @@ export function parseSettingsBackup(text: string): SettingsBackup {
   }
   if (preferences.groupAlbumsByTitle !== undefined) {
     result.preferences.groupAlbumsByTitle = bool(preferences.groupAlbumsByTitle);
+  }
+  if (preferences.translation !== undefined) {
+    result.preferences.translation = parseTranslationPreferences(preferences.translation);
   }
   if (preferences.themeMode !== undefined) {
     result.preferences.themeMode = parseThemeMode(preferences.themeMode);

@@ -1,5 +1,6 @@
+import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/text';
 import { TranslationLanguageControls } from './translation-settings';
 import { translationLanguageName } from './translation-options';
@@ -77,7 +78,9 @@ export function LyricsTranslationControls({
           style={styles.button}
         >
           <Text style={styles.buttonText}>
-            {translationLanguageName(preferences.options.source)}
+            {translation.autoDetect
+              ? '자동 감지'
+              : translationLanguageName(preferences.options.source)}
             {'  →  '}
             {translationLanguageName(preferences.options.target)}
           </Text>
@@ -85,19 +88,73 @@ export function LyricsTranslationControls({
         {trailingAction && <View style={styles.trailingAction}>{trailingAction}</View>}
       </View>
       {expanded && (
-        <TranslationLanguageControls
-          dark
-          options={preferences.options}
-          disabled={disabled}
-          onChange={(options) => void preferences.save(options).catch(() => {})}
-        />
+        <>
+          <TranslationLanguageControls
+            dark
+            autoDetect={translation.autoDetect}
+            options={preferences.options}
+            disabled={disabled}
+            onChange={(options) => void preferences.save(options).catch(() => {})}
+          />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.menu}
+          >
+            <Pressable
+              accessibilityRole="button"
+              style={styles.button}
+              hitSlop={4}
+              onPress={() => router.push('/settings/translation')}
+            >
+              <Text style={styles.buttonText}>서비스 및 품질 설정</Text>
+            </Pressable>
+            {!translation.loading && !disabled && (
+              <>
+                {translation.lines && (
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.button}
+                    hitSlop={4}
+                    onPress={() => void translation.start('refresh')}
+                  >
+                    <Text style={styles.buttonText}>다시 번역</Text>
+                  </Pressable>
+                )}
+                {translation.quality && (
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.button}
+                    hitSlop={4}
+                    onPress={() => void translation.start('high')}
+                  >
+                    <Text style={styles.buttonText}>
+                      {translation.lines ? '고품질로 다시 번역' : '고품질로 번역'}
+                    </Text>
+                  </Pressable>
+                )}
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.button}
+                  hitSlop={4}
+                  onPress={() => void translation.clear()}
+                >
+                  <Text style={styles.buttonText}>이 곡 번역 삭제</Text>
+                </Pressable>
+              </>
+            )}
+          </ScrollView>
+        </>
       )}
       {!translation.lines && !translation.loading && (
-        <Text style={styles.notice}>번역을 누르면 가사 텍스트가 MyMemory로 전송됩니다.</Text>
+        <Text style={styles.notice}>
+          {translation.service}
+          {translation.quality && ' · ' + translation.quality} · 번역 시 가사 전송
+        </Text>
       )}
       {translation.loading && (
         <Text accessibilityLiveRegion="polite" style={styles.notice}>
-          {translation.progress || '가사를 번역하고 있어요'}
+          {translation.service} · {translation.progress || '가사를 번역하고 있어요'}
         </Text>
       )}
       {(translation.error || preferences.error) && (
@@ -116,13 +173,18 @@ export function LyricsTranslationControls({
           <Text style={styles.buttonText}>번역 설정 다시 불러오기</Text>
         </Pressable>
       )}
-      {translation.shown && <Text style={styles.notice}>MyMemory 번역</Text>}
+      {!!translation.lines && !translation.loading && (
+        <Text style={styles.notice}>
+          {translation.service} 번역{translation.quality && ' · ' + translation.quality}
+        </Text>
+      )}
       {trailingContent}
     </View>
   );
 }
 const styles = StyleSheet.create({
   body: { gap: 5, marginBottom: 7 },
+  menu: { gap: 7, paddingVertical: 4 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   trailingAction: { marginLeft: 'auto' },
   button: {

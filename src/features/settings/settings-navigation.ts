@@ -79,7 +79,7 @@ export const SETTINGS_NAVIGATION: SettingsCategoryItem[] = [
     icon: 'musical-notes-outline',
     path: 'settings/playback',
     href: '/settings/playback',
-    matches: ['settings/colors', 'settings/player-menu'],
+    matches: ['settings/colors', 'settings/player-menu', 'settings/translation'],
     group: 'app',
   },
   {
@@ -148,6 +148,7 @@ const SETTINGS_ROUTE_TITLES: Record<string, string> = {
   'settings/about': '앱 정보',
   'settings/licenses': '오픈소스 라이선스',
   'settings/colors': '색상 설정',
+  'settings/translation': '가사 번역',
   'settings/player-menu': '재생 화면 메뉴',
   'settings/cloud/synology': 'Synology',
   'settings/cloud/google-drive': 'Google Drive',

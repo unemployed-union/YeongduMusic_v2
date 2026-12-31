@@ -95,11 +95,15 @@ export function parseTranslationResponse(value: unknown): string {
   return decodeEntities(text).trim();
 }
 const cache = new Map<string, string>();
+export function clearMyMemorySession() {
+  cache.clear();
+}
 let requests: Promise<unknown> = Promise.resolve();
 function requestTranslation(
   text: string,
   options: TranslationOptions,
   signal: AbortSignal,
+  refresh: boolean,
 ): Promise<string> {
   const key = JSON.stringify([options.source, options.target, text]);
   const operation = requests.then(async () => {
@@ -107,7 +111,7 @@ function requestTranslation(
       throw new CloudRequestError('가사 번역 요청이 취소되었습니다.');
     }
     const cached = cache.get(key);
-    if (cached !== undefined) {
+    if (!refresh && cached !== undefined) {
       cache.delete(key);
       cache.set(key, cached);
       return cached;
@@ -167,6 +171,7 @@ export async function translateLyrics(
   input: TranslationOptions,
   signal?: AbortSignal,
   progress?: (done: number, total: number) => void,
+  refresh = false,
 ): Promise<TranslatedLyrics> {
   const options = parseTranslationOptions(input);
   if (
@@ -193,7 +198,7 @@ export async function translateLyrics(
       const translated = new Map<string, string>();
       progress?.(0, unique.length);
       for (const chunk of unique) {
-        translated.set(chunk, await requestTranslation(chunk, options, operationSignal));
+        translated.set(chunk, await requestTranslation(chunk, options, operationSignal, refresh));
         if (operationSignal.aborted) {
           throw new CloudRequestError('가사 번역 요청이 취소되었습니다.');
         }

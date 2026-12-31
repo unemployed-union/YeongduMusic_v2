@@ -312,6 +312,7 @@ async function main() {
   console.log('PASS: verified NAS wire contract with Mock fetch, automatic priority/fallback, explicit sources, demo without network, captured-session expiry and cancellation guards.');
   let auth = { mode: 'nas', session, generation: 7 }, lastRequest;
   const hook = load('src/features/lyrics/use-lyrics.ts', {
+    '@/services/lyrics/translation-cache': { offlineLyrics: async () => undefined },
     '@/features/playback/use-playback-visibility': { usePlaybackVisibility: () => visible },
     '@tanstack/react-query': { useQuery: (options) => options },
     './load-lyrics': { loadLyrics: async (options) => { lastRequest = options; return onlineDocument; } },

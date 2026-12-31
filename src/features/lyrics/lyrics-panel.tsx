@@ -94,7 +94,7 @@ const LyricRow = memo(function LyricRow({
     <Pressable
       disabled={!seekable}
       accessibilityRole={seekable ? 'button' : 'text'}
-      accessibilityLabel={translation ? `${line.text}\n${translation}` : line.text || '간주'}
+      accessibilityLabel={translation ? `${line.text}\n${translation}` : line.text || (synced ? '간주' : '문단 구분')}
       accessibilityHint={seekable ? '이 가사가 시작되는 위치로 이동' : undefined}
       accessibilityState={synced ? { selected: active } : undefined}
       onPress={() => {
@@ -113,7 +113,7 @@ const LyricRow = memo(function LyricRow({
             active && accentColor ? { color: accentColor } : undefined,
           ]}
         >
-          {line.text || '···'}
+          {line.text || (synced ? '···' : ' ')}
         </Text>
         {!!translation && (
           <Text
@@ -319,7 +319,7 @@ export function LyricsPanel({
   };
   const data = lyrics.data;
   const timing = useLyricTiming(song, data?.kind === 'synced' ? data.provider : undefined);
-  const translation = useLyricsTranslation(data, `${song.id}:${source}`);
+  const translation = useLyricsTranslation(data, lyrics.identity);
   let sourceName: string;
   if (data?.provider === 'nas') {
     sourceName = 'NAS';
@@ -395,7 +395,7 @@ export function LyricsPanel({
         offsetMs={timing.offsetMs}
         translations={translation.shown ? translation.lines : undefined}
         textLocale={
-          translation.shown
+          translation.shown && !translation.autoDetect
             ? translation.preferences.options.source
             : japaneseMetadataLocale(song.title, song.artist, song.albumArtist, song.album)
         }
@@ -480,7 +480,7 @@ export function LyricsPanel({
       )}
       {data && data.kind !== 'missing' && (
         <Text numberOfLines={split ? 1 : undefined} style={[styles.credit, split && styles.splitCredit]}>
-          {sourceName} · {lyricsDescription}
+          {lyrics.offline && '저장된 가사 · '}{sourceName} · {lyricsDescription}
         </Text>
       )}
     </>

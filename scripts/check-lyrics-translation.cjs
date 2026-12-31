@@ -9,12 +9,13 @@ function load(file, modules = {}, globals = {}) {
   new Function('require', 'exports', ...Object.keys(globals), code)(name => {
     if (name === 'zustand') return { create };
     if (name in modules) return modules[name];
-    if (['@/services/async/serial-queue', '@/services/preferences/storage', '@/services/preferences/persistence'].includes(name)) return require('./test-source-loader.cjs').loadSource('src/' + name.slice(2) + '.ts', modules, globals);
+    if (['@/services/lyrics/translation-models', '@/features/lyrics/translation-preferences', '@/services/async/serial-queue', '@/services/preferences/storage', '@/services/preferences/persistence'].includes(name)) return require('./test-source-loader.cjs').loadSource('src/' + name.slice(2) + '.ts', modules, globals);
     throw Error('Unexpected dependency ' + name);
   }, exports, ...Object.values(globals));
   return exports;
 }
 const options = load('src/features/lyrics/translation-options.ts');
+const { defaultEngine } = load('src/services/lyrics/translation-models.ts');
 const request = load('src/services/cloud-music/request.ts');
 const parser = load('src/services/lyrics/parse-lyrics.ts');
 const document = parser.parseLyrics('[00:01]First test sentence\n[00:02]\n[00:04]Second test sentence\n[00:06]First test sentence', 'nas');
@@ -114,10 +115,12 @@ function hooks() {
 }
 async function checkHook() {
   const h = hooks(), jobs = []; let current = document, identity = 'song:NAS';
-  const preferences = create(() => ({ options: languages, enabled: true, ready: true, saving: false, loadError: false, load: async () => {} }));
+  const preferences = create(() => ({ engine: defaultEngine, options: languages, enabled: true, ready: true, saving: false, loadError: false, load: async () => {} }));
   const useTranslation = load('src/features/lyrics/use-lyrics-translation.ts', { react: h.react,
     '@/stores/lyrics-translation': { useLyricsTranslationStore: Object.assign(() => preferences.getState(), { getState: preferences.getState }) },
-    '@/services/lyrics/translate-lyrics': { translateLyrics: (document, options, signal, progress) => { const gate = deferred(); jobs.push({ document, options, signal, progress, gate }); return gate.promise; } },
+    './translation-consent': { consentToTranslation: async () => true },
+    '@/services/lyrics/translation-service': { restoreTranslation: async () => undefined,
+      requestTranslation: ({ document, options }, signal, progress) => { const gate = deferred(); jobs.push({ document, options, signal, progress, gate }); return gate.promise; } },
   }).useLyricsTranslation;
   const render = () => h.render(() => useTranslation(current, identity));
   let state = render(); assert.equal(jobs.length, 0, 'Opening lyrics does not send text for translation');
@@ -126,7 +129,8 @@ async function checkHook() {
   jobs[0].gate.resolve({ 'time-1': '번역' }); await tick(); state = render(); assert.equal(state.shown, true); assert.equal(state.lines['time-1'], '번역');
   state.setShown(false); assert.equal(render().shown, false); render().setShown(true); assert.equal(render().shown, true); assert.equal(jobs.length, 1);
   state = render(); state.start(); await tick(); state = render(); state.cancel(); assert.equal(jobs[1].signal.aborted, true);
-  jobs[1].gate.resolve({ 'time-1': 'Cancelled result' }); await tick(); assert.equal(render().lines, undefined);
+  jobs[1].gate.resolve({ 'time-1': 'Cancelled result' }); await tick();
+  assert.deepEqual(render().lines, { 'time-1': '번역' }, 'Cancelled refresh cannot replace the prior translation');
   state = render(); state.start(); current = { ...document, lines: [{ id: 'new', time: 2, text: 'New song' }] }; identity = 'newSong:online';
   state = render(); assert.equal(jobs[2].signal.aborted, true); assert.equal(state.loading, false); assert.equal(state.lines, undefined);
   jobs[2].gate.resolve({ 'time-1': 'Previous song' }); await tick(); assert.equal(render().lines, undefined);
@@ -140,8 +144,12 @@ async function checkHook() {
   preferences.setState({ enabled: true }); state = render(); assert.equal(state.enabled, true); assert.equal(jobs.length, 5, 'Re-enabling does not automatically translate');
   state.start(); jobs[5].gate.resolve({ new: 'New translation' }); await tick(); assert.equal(render().shown, true);
   preferences.setState({ enabled: false }); state = render(); assert.equal(state.lines, undefined); assert.equal(state.shown, false);
-  preferences.setState({ enabled: true }); state = render(); state.start(); h.unmount(); assert.equal(jobs[6].signal.aborted, true);
-  jobs[6].gate.resolve({ new: 'Closed panel' }); await tick();
+  preferences.setState({ enabled: true }); state = render(); state.start();
+  preferences.setState({ engine: { ...defaultEngine, provider: 'gemini' } });
+  state = render(); assert.equal(jobs[6].signal.aborted, true);
+  jobs[6].gate.resolve({ new: 'Stale service' }); await tick(); assert.equal(render().lines, undefined);
+  state = render(); state.start(); h.unmount(); assert.equal(jobs[7].signal.aborted, true);
+  jobs[7].gate.resolve({ new: 'Closed panel' }); await tick();
 }
 function checkRendering() {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src/features/lyrics/lyrics-panel.tsx'), 'utf8');
@@ -163,7 +171,7 @@ function checkRendering() {
 }
 function checkControls() {
   const jsx = (type, props) => ({ type, props }), native = { ActivityIndicator: 'Spinner', Pressable: 'Button', ScrollView: 'Scroll', StyleSheet: { create: value => value }, View: 'View' };
-  const ui = { 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, '@/components/text': { Text: 'Text' }, '@/components/animated-switch': { AnimatedSwitch: 'Switch' }, '@/theme/tokens': { useColors: () => ({}) } };
+  const ui = { 'expo-router': {router:{}}, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, '@/components/text': { Text: 'Text' }, '@/components/animated-switch': { AnimatedSwitch: 'Switch' }, '@/theme/tokens': { useColors: () => ({}) } };
   const nodes = tree => Array.isArray(tree) ? tree.flatMap(nodes) : tree && typeof tree === 'object' ? [tree, ...nodes(tree.props?.children)] : [];
   const LanguageControls = load('src/features/lyrics/translation-settings.tsx', { ...ui, react: { useEffect() {} },
     '@/stores/lyrics-translation': {}, './translation-options': options }).TranslationLanguageControls;

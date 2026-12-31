@@ -1,7 +1,7 @@
 /** Section footers for native settings; Android keeps its existing inline help. */
 export const SETTINGS_DESCRIPTIONS = {
   lyricsTranslation:
-    '가사 화면에서 번역을 선택하면 MyMemory로 가사와 선택한 언어를 전송합니다. 번역은 원문 아래에 표시되며 원본 파일은 변경되지 않습니다. 인터넷 연결이 필요하며 무료 서비스는 하루 5,000자까지 사용할 수 있습니다.',
+    '번역을 누르면 선택한 서비스로 가사와 언어를 전송합니다. MyMemory는 하루 5,000자까지 무료입니다. AI는 개인 API 키가 필요하며 비용이 발생할 수 있습니다.',
   albumDisplay:
     '‘앨범 제목만으로 묶기’를 켜면 아티스트가 달라도 제목이 같은 곡을 하나의 앨범으로 표시합니다. ‘폴더를 앨범으로 표시’를 켜면 앨범 태그가 없는 곡도 폴더 이름으로 표시합니다. 꺼도 노래 목록에는 모든 곡이 표시됩니다. 기존 NAS 목록은 보관함을 새로고침하면 앨범 태그를 다시 확인합니다.',
   detailDisplay:

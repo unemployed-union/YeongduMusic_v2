@@ -16,18 +16,21 @@ export function TranslationLanguageControls({
   disabled,
   busy = false,
   onChange,
+  autoDetect = false,
   dark = false,
 }: {
   options: TranslationOptions;
   disabled: boolean;
   busy?: boolean;
   onChange: (options: TranslationOptions) => void;
+  autoDetect?: boolean;
   dark?: boolean;
 }) {
   const colors = useColors();
+  const fields = autoDetect ? (['target'] as const) : (['source', 'target'] as const);
   return (
     <View style={styles.choices}>
-      {(['source', 'target'] as const).map((field) => (
+      {fields.map((field) => (
         <View key={field} style={styles.group}>
           <Text style={[styles.label, { color: dark ? '#FFFFFFBB' : colors.muted }]}>
             {field === 'source' ? '원문 언어' : '번역 언어'}
@@ -39,7 +42,8 @@ export function TranslationLanguageControls({
           >
             {TRANSLATION_LANGUAGES.map((language) => {
               const selected = options[field] === language.code;
-              const blocked = disabled || (field === 'target' && options.source === language.code);
+              const blocked =
+                disabled || (!autoDetect && field === 'target' && options.source === language.code);
               let selectedBorderColor: string;
               if (selected) {
                 if (dark) {
@@ -67,7 +71,7 @@ export function TranslationLanguageControls({
                     if (!selected) {
                       playHaptic('selection');
                     }
-                    onChange(withTranslationLanguage(options, field, language.code));
+                    onChange(withTranslationLanguage(options, field, language.code, autoDetect));
                   }}
                   style={[
                     styles.language,
@@ -124,6 +128,7 @@ export function LyricsTranslationSettings() {
       </View>
       {preferences.enabled && (
         <TranslationLanguageControls
+          autoDetect={preferences.engine.provider !== 'mymemory' && preferences.engine.detect}
           options={preferences.options}
           disabled={disabled}
           busy={preferences.saving}
@@ -131,9 +136,8 @@ export function LyricsTranslationSettings() {
         />
       )}
       <Text style={[styles.note, { color: colors.muted }]}>
-        가사 화면에서 번역을 누르면 MyMemory로 가사 텍스트와 선택한 언어를 전송합니다. 번역은 원문
-        아래에 표시되며 원문 파일은 변경하지 않습니다. 원문 언어를 정확히 선택해 주세요. 인터넷
-        연결이 필요하며 무료 서비스는 하루 5,000자까지 사용할 수 있습니다.
+        선택한 서비스에 가사와 언어를 보냅니다. MyMemory는 하루 5,000자까지 무료입니다. AI 번역은
+        개인 API 계정에 비용이 발생할 수 있습니다.
       </Text>
       {preferences.loading && <ActivityIndicator color={colors.tint} />}
       {preferences.error && (

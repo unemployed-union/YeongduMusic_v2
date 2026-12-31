@@ -102,6 +102,9 @@ assert.equal(navigation.selectedSettingsPath('settings/cloud/google-drive'), 'se
 assert.equal(navigation.selectedSettingsPath('settings/modules'), 'settings/modules');
 assert.equal(navigation.selectedSettingsPath('settings/modules/index'), 'settings/modules');
 assert.equal(navigation.selectedSettingsPath('settings/modules/example.mod'), 'settings/modules');
+assert.equal(navigation.selectedSettingsPath('settings/translation'), 'settings/playback');
+assert.equal(navigation.isSettingsSubRoute('settings/translation'), true);
+assert.equal(navigation.settingsContentMaxWidth('settings/translation'), navigation.settingsContentMaxWidth('settings/about'));
 assert.equal(navigation.selectedSettingsPath('settings/colors'), 'settings/playback');
 assert.equal(navigation.selectedSettingsPath('settings/player-menu'), 'settings/playback');
 assert.equal(navigation.selectedSettingsPath('settings/licenses'), 'settings/about');

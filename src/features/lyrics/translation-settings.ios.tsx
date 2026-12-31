@@ -14,28 +14,37 @@ export function TranslationLanguageControls({
   options,
   disabled,
   busy = false,
+  autoDetect,
   onChange,
 }: TranslationLanguageControlsProps) {
   // The player also uses this control, so it may need a native Host outside a settings Form.
   return (
     <SettingsNativeContent>
-      <LanguagePickers options={options} disabled={disabled || busy} onChange={onChange} />
+      <LanguagePickers
+        autoDetect={autoDetect}
+        options={options}
+        disabled={disabled || busy}
+        onChange={onChange}
+      />
     </SettingsNativeContent>
   );
 }
 
 function LanguagePickers({
+  autoDetect = false,
   options,
   disabled,
   onChange,
 }: {
+  autoDetect?: boolean;
   options: TranslationOptions;
   disabled: boolean;
   onChange: (options: TranslationOptions) => void;
 }) {
+  const fields = autoDetect ? (['target'] as const) : (['source', 'target'] as const);
   return (
     <Group>
-      {(['source', 'target'] as const).map((field) => (
+      {fields.map((field) => (
         <SettingsPicker
           key={field}
           label={field === 'source' ? '원문 언어' : '번역 언어'}
@@ -44,9 +53,11 @@ function LanguagePickers({
           options={TRANSLATION_LANGUAGES.map((language) => ({
             value: language.code,
             label: language.label,
-            disabled: field === 'target' && language.code === options.source,
+            disabled: !autoDetect && field === 'target' && language.code === options.source,
           }))}
-          onChange={(language) => onChange(withTranslationLanguage(options, field, language))}
+          onChange={(language) =>
+            onChange(withTranslationLanguage(options, field, language, autoDetect))
+          }
         />
       ))}
     </Group>
@@ -73,6 +84,7 @@ export function LyricsTranslationSettings() {
       />
       {state.enabled && (
         <LanguagePickers
+          autoDetect={state.engine.provider !== 'mymemory' && state.engine.detect}
           options={state.options}
           disabled={disabled || state.saving}
           onChange={(options) => {

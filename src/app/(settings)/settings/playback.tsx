@@ -88,6 +88,12 @@ export default function PlaybackSettingsScreen() {
         nativeContent
       >
         <LyricsTranslationSettings />
+        <SettingsLink
+          title="번역 서비스 및 품질"
+          description="API 키 · 모델 · 사용량 · 번역 캐시"
+          icon="language-outline"
+          href="/settings/translation"
+        />
       </SettingsSection>
     </SettingsPage>
   );

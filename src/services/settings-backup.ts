@@ -1,3 +1,5 @@
+import { useLyricsTranslationStore } from '@/stores/lyrics-translation';
+import { parseTranslationPreferences } from '@/features/lyrics/translation-preferences';
 import { useDisplayPreferences } from '@/stores/display-preferences';
 import { usePlaybackPreferences } from '@/stores/playback-preferences';
 import { useLibraryPreferences } from '@/stores/library-preferences';
@@ -22,6 +24,7 @@ import { withBackupOperation as exclusive } from './backup-operation';
 
 async function prepare() {
   await Promise.all([
+    useLyricsTranslationStore.getState().load(true),
     usePlaybackPreferences.getState().load(true),
     useDisplayPreferences.getState().load(true),
     useLibraryPreferences.getState().load(true),
@@ -37,6 +40,7 @@ async function prepare() {
     useAppearancePreferences.getState().load(true),
   ]);
   const states = [
+    useLyricsTranslationStore.getState(),
     usePlaybackPreferences.getState(),
     useDisplayPreferences.getState(),
     useLibraryPreferences.getState(),
@@ -95,6 +99,7 @@ function snapshot(includeAccount: boolean): SettingsBackup {
     includeFolderAlbums: useLibraryPreferences.getState().includeFolderAlbums,
     groupAlbumsByTitle: useLibraryPreferences.getState().groupAlbumsByTitle,
     menus: useMenuPreferences.getState().layout,
+    translation: parseTranslationPreferences(useLyricsTranslationStore.getState()),
     themeMode: useThemePreferences.getState().mode,
     libraryDetails: useLibraryDetailPreferences.getState().preferences,
     haptics: useHapticPreferences.getState().preferences,
@@ -243,6 +248,14 @@ async function applyBackupPreferences(
     () => folders.setFolders(backup.preferences.excludedFolders),
     () => folders.setFolders(previous.preferences.excludedFolders),
   );
+  if (backup.preferences.translation && previous.preferences.translation) {
+    const translation = backup.preferences.translation;
+    const original = previous.preferences.translation;
+    await apply(
+      () => useLyricsTranslationStore.getState().restore(translation),
+      () => useLyricsTranslationStore.getState().restore(original),
+    );
+  }
   if (backup.preferences.themeMode !== undefined && previous.preferences.themeMode !== undefined) {
     const mode = backup.preferences.themeMode;
 

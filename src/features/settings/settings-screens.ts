@@ -51,6 +51,11 @@ export const SETTINGS_SCREENS = [
     backTitle: '설정',
   },
   {
+    name: 'settings/translation',
+    title: '가사 번역',
+    backTitle: '재생 및 화면',
+  },
+  {
     name: 'settings/colors',
     title: '색상 설정',
     backTitle: '재생 및 화면',
