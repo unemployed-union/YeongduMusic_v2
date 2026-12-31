@@ -435,6 +435,28 @@ async function main() {
   find(connectedTree, 'Button', '다시 로그인').props.onPress();
   assert.deepEqual(connectedRoutes, [loginState], 'An authenticated user can re-login without changing the NAS URI');
 
+  const { defaultDiscovery } = loadSource('src/services/lyrics/discovery-options.ts');
+  const discovery = harness({
+    '@/stores/lyrics-sources': { useLyricsSources: useStore({
+      ready: true, status: {}, options: defaultDiscovery, load: action('load-sources'),
+      save: async value => { calls.push(['save-sources', value]); },
+    }) },
+    '@/services/lyrics/discovery-cache': {},
+    '@/services/lyrics/discovery-providers': {
+      lyricsAdapters: Object.fromEntries(defaultDiscovery.order.map(id => [id, { formats: id }])),
+    },
+    './translation-consent': {},
+  });
+  const Sources = discovery.load('src/app/(settings)/settings/lyrics.tsx').default;
+  const sources = discovery.render(() => Sources());
+  assert(!nodes(sources).some(node => node.type === 'SwiftRNHostView'));
+  assert.equal(find(sources, 'Picker', '조회 방식').props.selection, 'synced');
+  find(sources, 'Toggle', 'LRCLIB').props.onIsOnChange(false);
+  assert.deepEqual(calls.at(-1)[1].disabled, ['lrclib']);
+  find(sources, 'Button', 'LRCLIB 한 칸 위로').props.onPress();
+  assert.deepEqual(calls.at(-1)[1].order.slice(-2), ['lrclib', 'nas']);
+  assert.equal(find(sources, 'Button', '가사 검색 캐시 삭제').props.role, 'destructive');
+
   const aiState = {
     ...lyrics,
     engine: { ...lyrics.engine, provider: 'openai', quality: 'custom' },

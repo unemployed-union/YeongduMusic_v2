@@ -92,7 +92,7 @@ async function main() {
   engine.player = { audioSessionId: 123 }; assert.equal(engine.getAudioSessionId(), 123); platform.OS = 'ios'; assert.equal(engine.getAudioSessionId(), null);
   console.log('PASS: official equalizer action/package/int extras, active/no-session cases, duplicate launch guard, unsupported platforms and missing-panel sound-settings fallback; existing player session getter validation. Native UI is mocked.');
   // Exercise the actual retry handlers and UI for cached missing results.
-  let search = false, result = { data: { kind: 'missing', lines: [], provider: 'lrclib' }, isFetching: false, refetch: () => { retries++; } }, retries = 0;
+  let search = false, result = { data: { kind: 'missing', lines: [], provider: 'lrclib' }, isFetching: false, refresh: () => { retries++; } }, retries = 0;
   const translation = { enabled: true, shown: false, preferences: { options: { source: 'en', target: 'ko' } } };
   const panelModules = {
     '@/theme/typography': { japaneseMetadataLocale: () => undefined },
@@ -105,6 +105,8 @@ async function main() {
     './use-lyric-scroll': {},
     './use-lyric-timing': { useLyricTiming: () => ({ offsetMs: 0, key: null }) },
     './lyrics-timing-controls': { LyricsTimingControls: 'TimingControls' },
+    './lyrics-search': { LyricsSearch: 'LyricsSearch' },
+    '@/services/lyrics/discovery-options': { providerLabels: { lrclib: 'LRCLIB', nas: 'Synology NAS' } },
     './lyrics-source-control': { LyricsSourceControl: 'SourceControl' },
     './timing': {},
     './use-lyrics': { useLyrics: () => result }, '@/stores/playback': { usePlaybackStore: selector => selector({ duration: 120 }) }, '@/services/playback/controller': {},
@@ -113,16 +115,24 @@ async function main() {
   const { LyricsPanel } = load('src/features/lyrics/lyrics-panel.tsx', panelModules);
   const panelProps = { song: { id: 'demo' }, source: 'auto', onSourceChange() {} };
   let panel = LyricsPanel(panelProps), retry = findAll(panel, 'Pressable').find(node => findAll(node, 'Text').some(text => text.props.children === '다시 찾기'));
-  retry.props.onPress(); assert.equal(search, true); assert.equal(retries, 0);
-  panel = LyricsPanel(panelProps); findAll(panel, 'Pressable').find(node => node.props.accessibilityLabel === '가사 다시 찾기').props.onPress(); assert.equal(retries, 1);
+  retry.props.onPress();
+  assert.equal(search, false);
+  assert.equal(retries, 1);
+  findAll(panel, 'Pressable').find(node => node.props.accessibilityLabel === '수동 가사 검색 및 가져오기').props.onPress();
+  assert.equal(search, true);
+  const sheet = findAll(LyricsPanel(panelProps), 'LyricsSearch')[0];
+  assert.equal(retries, 1, 'Opening the search sheet sends no requests');
+  sheet.props.onSelected();
+  assert.equal(search, false);
+  panel = LyricsPanel(panelProps); findAll(panel, 'Pressable').find(node => node.props.accessibilityLabel === '가사 다시 찾기').props.onPress(); assert.equal(retries, 2);
   result = { ...result, isFetching: true }; panel = LyricsPanel(panelProps); assert.equal(findAll(panel, 'Spinner').length, 2); assert(!findAll(panel, 'Text').some(node => node.props.children === '이 곡의 가사를 찾지 못했어요'));
   result = { ...result, isFetching: false, isError: true, error: new Error('retry failed') }; panel = LyricsPanel(panelProps); assert(findAll(panel, 'Text').some(node => node.props.children === 'retry failed'));
-  search = false; result = { ...result, isError: false }; findAll(LyricsPanel({ ...panelProps, source: 'nas' }), 'Pressable').find(node => node.props.accessibilityLabel === '가사 다시 찾기').props.onPress(); assert.equal(search, false); assert.equal(retries, 2);
+  search = false; result = { ...result, isError: false }; findAll(LyricsPanel({ ...panelProps, source: 'nas' }), 'Pressable').find(node => node.props.accessibilityLabel === '가사 다시 찾기').props.onPress(); assert.equal(search, false); assert.equal(retries, 3);
   result = { ...result, data: { kind: 'plain', lines: [{ id: 'first', time: null, text: 'Original lyrics' }], provider: 'lrclib' } };
   assert.equal(findAll(LyricsPanel(panelProps), 'TranslationControls').length, 1);
   translation.enabled = false; const disabledPanel = LyricsPanel(panelProps);
   assert.equal(findAll(disabledPanel, 'TranslationControls').length, 0, 'Disabling the feature removes all translation controls');
   assert(disabledPanel.props.children.some(node => typeof node?.type === 'function' && node.type.name === 'LyricLines'), 'Original lyrics remain available');
-  console.log('PASS: manual re-search switches strategy, repeated/NAS retries refetch, cached missing results show loading and retry errors. React/native rendering is mocked.');
+  console.log('PASS: manual search opens separately, repeated/NAS retries refetch, cached missing results show loading and retry errors. React/native rendering is mocked.');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

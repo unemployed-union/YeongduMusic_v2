@@ -31,13 +31,13 @@ export function confirmAction(title: string, message: string, button: string, de
   });
 }
 
-export async function consentToTranslation(engine: Engine, refresh: boolean) {
+export async function consentToTranslation(engine: Engine, refresh: boolean, online = false) {
   const { provider } = engine;
   if (Platform.OS === 'web' && provider !== 'mymemory') {
     throw new Error('AI 번역은 Android 및 iOS 앱에서 지원합니다.');
   }
   const key = 'lyrics-consent-v1-' + provider;
-  if (!refresh && (await readPreference(key).catch(() => null)) === 'yes') {
+  if (!online && !refresh && (await readPreference(key).catch(() => null)) === 'yes') {
     return true;
   }
   const service = providerNames[provider];
@@ -52,10 +52,13 @@ export async function consentToTranslation(engine: Engine, refresh: boolean) {
     service + (refresh ? ' · 다시 번역할까요?' : ' · 번역할까요?'),
     note +
       disclosures[provider] +
+      (online
+        ? '\n\nLRCLIB에서 가져온 이 곡의 가사를 외부로 전송하고 저장할 권한이 있는지 확인해 주세요.'
+        : '') +
       '\n\n전송할 권한이 있는 가사만 번역하세요. 원문과 번역은 기기 캐시에 저장됩니다.',
     '동의하고 번역',
   );
-  if (accepted) {
+  if (accepted && !online) {
     await writePreference(key, 'yes').catch(() => {});
   }
   return accepted;

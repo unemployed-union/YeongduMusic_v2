@@ -82,6 +82,14 @@ export default function PlaybackSettingsScreen() {
           href="/settings/player-menu"
         />
       </SettingsSection>
+      <SettingsSection title="가사 검색">
+        <SettingsLink
+          title="가사 소스"
+          description="조회 방식 · 소스 순서 · 검색 캐시"
+          icon="search-outline"
+          href="/settings/lyrics"
+        />
+      </SettingsSection>
       <SettingsSection
         title="가사 번역"
         description={SETTINGS_DESCRIPTIONS.lyricsTranslation}

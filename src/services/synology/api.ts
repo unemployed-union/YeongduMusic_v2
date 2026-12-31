@@ -39,6 +39,7 @@ export class SynologyRequestError extends SynologyError {
     readonly kind: RequestErrorKind,
     message: string,
     readonly httpStatus?: number,
+    readonly retryAfter?: string | null,
   ) {
     super(message);
     this.name = kind === 'cancelled' ? 'AbortError' : 'SynologyRequestError';
@@ -213,6 +214,14 @@ async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
       );
     }
     checkInterrupted();
+    if (response.status === 429 || response.status === 503) {
+      throw new SynologyRequestError(
+        'http',
+        `NAS HTTP 오류 ${response.status}.`,
+        response.status,
+        response.headers.get('retry-after'),
+      );
+    }
     const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
     if (contentType.includes('text/html')) {
       throw new SynologyRequestError(

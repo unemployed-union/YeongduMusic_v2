@@ -15,6 +15,7 @@ function load(file, modules = {}, globals = {}) {
   }, exports, ...Object.values(globals));
   return exports;
 }
+const matching = load('src/services/lyrics/matching.ts');
 const parser = load('src/services/lyrics/parse-lyrics.ts');
 const song = { id: 'private-song-id', path: '/private/song.mp3', title: 'Test Song', artist: 'Test Artist', album: 'Test Album', duration: 120, artworkUrl: 'https://private.invalid/art?token=hidden' };
 const record = (extra = {}) => ({ trackName: song.title, artistName: song.artist, albumName: song.album, duration: 120, instrumental: false, syncedLyrics: '[00:01.20]First line\n[00:04.00]Second line', plainLyrics: 'First line\nSecond line', ...extra });
@@ -31,7 +32,17 @@ function runtime(file = 'src/services/lyrics/lrclib.ts', modules = { './parse-ly
     clearTimeout: (id) => timers.delete(id),
     fetch: (url, init) => { calls.push({ url, init }); return handler(url, init); },
   };
-  const exports = load(file, file === 'src/services/lyrics/lrclib.ts' ? { ...modules, 'react-native': { Platform: { OS: platform } } } : modules, globals);
+  const exports = load(file, file === 'src/services/lyrics/lrclib.ts' ? { ...modules, './matching': matching, 'react-native': { Platform: { OS: platform } } } : modules, globals);
+  if (exports.lookupLrc) {
+    const { trusted } = load('src/services/lyrics/discover.ts', { './matching': matching, './lrclib': exports });
+    // Keep the wire assertions scoped to a single endpoint.
+    exports.onlineLyrics = async (track, duration, signal, search = false) => {
+      const query = { title: track.title, artist: track.artist, album: track.album, duration };
+      const rows = await exports.lookupLrc(search ? { ...query, album: '' } : query, search ? 'search' : 'exact', signal);
+      const ranked = matching.rankCandidates(rows.map(row => matching.matchCandidate(query, row, row.document, row.id)));
+      return trusted(ranked)?.document ?? parser.parseLyrics('', 'lrclib');
+    };
+  }
   return {
     exports, calls, timers, setFetch: (next) => { handler = next; },
     async tick(milliseconds) {
@@ -225,6 +236,11 @@ async function main() {
   assert.equal(client.calls.length, 1, 'Do not send another request during Retry-After');
   await client.tick(30000); client.setFetch(async () => response());
   await client.exports.onlineLyrics(song, 120); assert.equal(client.calls.length, 2);
+  const unavailable = runtime();
+  unavailable.setFetch(async () => response(null, 503, { 'Retry-After': '15' }));
+  await assert.rejects(unavailable.exports.onlineLyrics(song, 120), error => error.kind === 'http' && error.status === 503);
+  await assert.rejects(unavailable.exports.onlineLyrics(song, 120), error => error.status === 503);
+  assert.equal(unavailable.calls.length, 1);
   const searching = runtime();
   searching.setFetch(async () => response([
     record({ trackName: 'Other Song' }), record({ artistName: 'Other Artist' }), record({ duration: 130 }),
@@ -267,16 +283,43 @@ async function main() {
   nasRuntime.setFetch(async () => response({ success: true, data: { lyrics: [] } }));
   await assert.rejects(new api.SynologyClient(session).lyrics(song.id), (error) => error.kind === 'response');
 
+  nasRuntime.setFetch(async () => response(null, 429, { 'Retry-After': '45' }));
+  await assert.rejects(new api.SynologyClient(session).lyrics(song.id),
+    error => error.httpStatus === 429 && error.retryAfter === '45');
   let nasText = '', nasFailure, onlineDocument = parser.parseLyrics('[00:01]Online line', 'lrclib'), onlineFailure, nasCalls = 0, onlineCalls = 0;
   const expired = [];
   const onlineTypes = runtime().exports;
   api.SynologyClient.prototype.lyrics = async () => { nasCalls++; if (nasFailure) throw nasFailure; return nasText; };
   const lyricAuth = { mode: 'nas', session, generation: 7, expire: async (...args) => expired.push(args) };
-  const loader = load('src/features/lyrics/load-lyrics.ts', {
+  const boundaries = {
     '@/services/lyrics/parse-lyrics': parser,
-    '@/services/lyrics/lrclib': { LyricsRequestError: onlineTypes.LyricsRequestError, checkLyricsCancelled: (signal) => { if (signal?.aborted) { const error = new Error('cancelled'); error.name = 'AbortError'; throw error; } }, onlineLyrics: async () => { onlineCalls++; if (onlineFailure) throw onlineFailure; return onlineDocument; } },
+    '@/services/lyrics/lrclib': onlineTypes,
     '@/services/synology/api': api,
     '@/stores/auth': { useAuthStore: { getState: () => lyricAuth } },
+  };
+  const registry = require('./test-cloud-fixtures.cjs').cloudFixtures({}, boundaries)['@/services/music-providers/registry'];
+  const options = load('src/services/lyrics/discovery-options.ts');
+  const adapters = load('src/services/lyrics/discovery-providers.ts', {
+    '@/services/music-providers/registry': registry,
+    './local-lyrics': {},
+    './lrclib': { ...onlineTypes, lookupLrc: async (query) => {
+      onlineCalls++;
+      if (onlineFailure) {
+        throw onlineFailure;
+      }
+      return [{ ...query, album: song.album, document: onlineDocument }];
+    } },
+  });
+  const loader = load('src/features/lyrics/load-lyrics.ts', {
+    ...boundaries,
+    '@/services/music-providers/registry': registry,
+    '@/services/lyrics/discovery-options': options,
+    '@/services/lyrics/discovery-providers': adapters,
+    '@/services/lyrics/discover': load('src/services/lyrics/discover.ts', { './matching': matching, './lrclib': onlineTypes }),
+    '@/services/lyrics/discovery-cache': {
+      trackKey: () => 'track', lookupKey: () => 'key',
+      pinnedSource: async () => undefined, cachedSource: async () => undefined, saveSource: async () => {},
+    },
   });
   const request = { song, source: 'auto', mode: 'nas', session, generation: 7, duration: 120 };
   nasText = '[00:01]NAS synced';
@@ -306,16 +349,21 @@ async function main() {
   nasFailure = new api.SynologyRequestError('cancelled', 'cancelled');
   await assert.rejects(loader.loadLyrics(request), (error) => error.kind === 'cancelled'); assert.equal(expired.length, 1);
   const aborted = new AbortController(); aborted.abort();
-  await assert.rejects(loader.loadLyrics({ ...request, signal: aborted.signal }), /cancelled/); assert.equal(expired.length, 1);
+  await assert.rejects(loader.loadLyrics({ ...request, signal: aborted.signal }), error => error.kind === 'cancelled'); assert.equal(expired.length, 1);
   nasFailure = undefined; nasText = '';
   assert.equal((await loader.loadLyrics({ ...request, source: 'nas' })).kind, 'missing');
   console.log('PASS: verified NAS wire contract with Mock fetch, automatic priority/fallback, explicit sources, demo without network, captured-session expiry and cancellation guards.');
   let auth = { mode: 'nas', session, generation: 7 }, lastRequest;
+  let loads = 0, revision = 0;
   const hook = load('src/features/lyrics/use-lyrics.ts', {
     '@/services/lyrics/translation-cache': { offlineLyrics: async () => undefined },
     '@/features/playback/use-playback-visibility': { usePlaybackVisibility: () => visible },
-    '@tanstack/react-query': { useQuery: (options) => options },
-    './load-lyrics': { loadLyrics: async (options) => { lastRequest = options; return onlineDocument; } },
+    react: { useEffect() {}, useRef: current => ({ current }), useState: () => [undefined, () => {}] },
+    '@/stores/lyrics-sources': { useLyricsSources: () => ({ ready: true, revision, options: options.defaultDiscovery }) },
+    '@tanstack/react-query': { useQuery: options => ({
+      ...options, refetch: () => options.queryFn({ signal: new AbortController().signal }),
+    }) },
+    './load-lyrics': { loadLyrics: async (options) => { loads++; lastRequest = options; return onlineDocument; } },
     '@/features/library/repository': { libraryIdentity: (mode, session) => `${mode}:${session?.sid ?? ''}` },
     '@/services/lyrics/lrclib': onlineTypes,
     '@/services/synology/api': api,
@@ -336,22 +384,33 @@ async function main() {
   assert.equal(lastRequest.session, undefined, 'Credentials stay inside the Provider');
   assert.throws(() => oldQuery.queryFn({ signal: queryAbort.signal }), /취소/, 'Obsolete query cannot use the new session');
   assert.equal(lastRequest.generation, undefined, 'The loader obtains the current Provider session internally');
-  assert.equal(oldQuery.retry(0, new api.SessionExpiredError(106)), false);
-  assert.equal(oldQuery.retry(0, new onlineTypes.LyricsRequestError('rate-limit', 'rate')), false);
-  assert.equal(oldQuery.retry(0, new onlineTypes.LyricsRequestError('network', 'network')), true);
-  const manualQuery = hook.useLyrics(song, 'online', 120, true);
-  assert.equal(manualQuery.staleTime, 0); assert.equal(manualQuery.refetchOnWindowFocus, false);
+  assert.equal(oldQuery.retry, false, 'Auth, throttling and network errors cannot trigger unbudgeted retries');
+  const manualQuery = hook.useLyrics(song, 'online', 120);
+  assert.equal(manualQuery.refetchOnWindowFocus, false);
+  assert.notDeepEqual(manualQuery.queryKey, newQuery.queryKey);
+  assert.notDeepEqual(manualQuery.queryKey, hook.useLyrics({ ...song, title: 'edited' }, 'online', 120).queryKey);
+  revision++;
   assert.notDeepEqual(manualQuery.queryKey, hook.useLyrics(song, 'online', 120).queryKey);
-  await manualQuery.queryFn({ signal: queryAbort.signal }); assert.equal(lastRequest.searchOnline, true);
-  const { QueryClient, QueryObserver } = require(path.join(root, 'node_modules/@tanstack/react-query'));
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  queryClient.setQueryData(manualQuery.queryKey, parser.parseLyrics('', 'lrclib'));
-  lastRequest = null;
-  const observer = new QueryObserver(queryClient, manualQuery), unsubscribe = observer.subscribe(() => {});
+  manualQuery.refresh();
   await flush();
-  assert.equal(lastRequest.searchOnline, true, 'Opening manual search refetches even a fresh cached miss');
-  assert.equal(observer.getCurrentResult().data.kind, onlineDocument.kind);
-  unsubscribe(); observer.destroy(); queryClient.clear();
+  assert.equal(lastRequest.searchOnline, true, 'Explicit refresh bypasses even a fresh cached miss');
+  const { QueryClient, QueryObserver } = require(path.join(root, 'node_modules/@tanstack/react-query'));
+  const queryClient = new QueryClient();
+  loads = 0;
+  const observe = () => new QueryObserver(queryClient, newQuery);
+  const firstView = observe(), secondView = observe();
+  const leave = firstView.subscribe(() => {});
+  const close = secondView.subscribe(() => {});
+  await queryClient.fetchQuery(newQuery);
+  assert.equal(loads, 1, 'Two panels share the same in-flight request');
+  assert.equal(firstView.getCurrentResult().data.kind, onlineDocument.kind);
+  leave();
+  close();
+  const reopen = observe().subscribe(() => {});
+  await new Promise(resolve => setTimeout(resolve, 240));
+  assert.equal(loads, 1, 'Rotation or re-entry reuses fresh lyrics');
+  reopen();
+  queryClient.clear();
   console.log('PASS: query cache separates tracks/providers/sessions; AbortSignal and captured generation forwarded; auth/rate-limit errors are not retried.');
   console.log('Native lyric scrolling/animation and real online song matching require device verification. No NAS credentials or lyric contents are printed.');
 }

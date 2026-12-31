@@ -119,7 +119,12 @@ export function useLyricsTranslation(document: LyricsDocument | undefined, ident
           }
         },
         mode !== 'normal',
-        () => consentToTranslation(requestEngine, mode !== 'normal'),
+        () =>
+          consentToTranslation(
+            requestEngine,
+            mode !== 'normal',
+            input.document.provider === 'lrclib',
+          ),
       );
       if (allowed()) {
         setResult({ ...empty(key), shown: true, lines, quality: requestEngine.quality });

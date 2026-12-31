@@ -619,6 +619,8 @@ const { LyricsPanel } = loadSource('src/features/lyrics/lyrics-panel.tsx', {
   },
   './lyrics-translation-controls': { LyricsTranslationControls: 'LyricsTranslationControls' },
   './lyrics-timing-controls': { LyricsTimingControls: 'LyricsTimingControls' },
+  './lyrics-search': { LyricsSearch: 'LyricsSearch' },
+  '@/services/lyrics/discovery-options': { providerLabels: { lrclib: 'LRCLIB', nas: 'Synology NAS' } },
   './lyrics-source-control': { LyricsSourceControl: 'LyricsSourceControl' },
   '@/services/music-providers/registry': { providerForSong: () => ({}) },
   './use-lyric-timing': { useLyricTiming: () => ({ key: 't', offsetMs: 0 }) },

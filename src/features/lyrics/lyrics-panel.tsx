@@ -24,6 +24,8 @@ import { useLyrics } from './use-lyrics';
 import { useLyricsTranslation } from './use-lyrics-translation';
 import { LyricsTranslationControls } from './lyrics-translation-controls';
 import { LyricsTimingControls } from './lyrics-timing-controls';
+import { LyricsSearch } from './lyrics-search';
+import { providerLabels } from '@/services/lyrics/discovery-options';
 import { LyricsSourceControl } from './lyrics-source-control';
 import { providerForSong } from '@/services/music-providers/registry';
 import { useLyricTiming } from './use-lyric-timing';
@@ -94,7 +96,9 @@ const LyricRow = memo(function LyricRow({
     <Pressable
       disabled={!seekable}
       accessibilityRole={seekable ? 'button' : 'text'}
-      accessibilityLabel={translation ? `${line.text}\n${translation}` : line.text || (synced ? '간주' : '문단 구분')}
+      accessibilityLabel={
+        translation ? `${line.text}\n${translation}` : line.text || (synced ? '간주' : '문단 구분')
+      }
       accessibilityHint={seekable ? '이 가사가 시작되는 위치로 이동' : undefined}
       accessibilityState={synced ? { selected: active } : undefined}
       onPress={() => {
@@ -298,37 +302,31 @@ export function LyricsPanel({
   maxWidth?: number;
 }) {
   const duration = usePlaybackStore((state) => state.duration);
-  const [searchOnline, setSearchOnline] = useState(false);
-  const lyrics = useLyrics(song, source, duration, searchOnline);
-  const findAgain = () => {
-    if (lyrics.isFetching) {
-      return;
-    }
-    if (source !== 'nas' && !searchOnline) {
-      setSearchOnline(true);
-    } else {
-      void lyrics.refetch();
-    }
-  };
+  const [searchOpen, setSearchOpen] = useState(false);
+  const lyrics = useLyrics(song, source, duration);
+  const needsSearch = ['manual', 'metadata', 'disabled', 'unavailable'].includes(
+    lyrics.data?.reason ?? '',
+  );
+  const findAgain = needsSearch ? () => setSearchOpen(true) : lyrics.refresh;
   const changeSource = (value: LyricsSource) => {
     if (value !== source) {
       playHaptic('selection');
     }
-    setSearchOnline(false);
+    setSearchOpen(false);
     onSourceChange(value);
   };
   const data = lyrics.data;
   const timing = useLyricTiming(song, data?.kind === 'synced' ? data.provider : undefined);
   const translation = useLyricsTranslation(data, lyrics.identity);
-  let sourceName: string;
-  if (data?.provider === 'nas') {
-    sourceName = 'NAS';
-  } else if (data?.provider === 'demo') {
-    sourceName = '데모 가사';
-  } else {
-    sourceName = 'LRCLIB';
-  }
-
+  const sourceName = data ? providerLabels[data.provider] : '';
+  const reasons = {
+    manual: '검색 버튼에서 원하는 가사를 선택해 주세요.',
+    unmatched: '곡 정보나 버전이 일치하는 가사가 없습니다.',
+    metadata: '제목 또는 아티스트가 없습니다. 직접 검색해 주세요.',
+    disabled: '이 곡에 사용할 수 있는 가사 소스가 없습니다.',
+    unavailable: '선택한 가사를 확인할 수 없습니다. 직접 검색해 주세요.',
+  };
+  const missing = data?.reason ? reasons[data.reason] : '이 곡의 가사를 찾지 못했어요';
   const lyricsKey = `${song.id}:${source}:${data?.provider}:${data?.kind}`;
   let lyricsContent: React.ReactNode;
   if (
@@ -363,9 +361,7 @@ export function LyricsPanel({
       <View style={styles.message}>
         <Ionicons name="musical-note-outline" size={34} color="#FFFFFF99" />
         <Text style={styles.messageText}>
-          {data.kind === 'instrumental'
-            ? '가사가 없는 연주곡입니다'
-            : '이 곡의 가사를 찾지 못했어요'}
+          {data.kind === 'instrumental' ? '가사가 없는 연주곡입니다' : missing}
         </Text>
         <Text style={styles.hint}>
           {source === 'nas'
@@ -378,7 +374,9 @@ export function LyricsPanel({
           onPress={findAgain}
           style={styles.retry}
         >
-          <Text style={styles.retryText}>다시 찾기</Text>
+          <Text style={styles.retryText}>
+            {needsSearch ? '가사 검색 및 가져오기' : '다시 찾기'}
+          </Text>
         </Pressable>
       </View>
     );
@@ -408,7 +406,9 @@ export function LyricsPanel({
   let lyricsDescription: string = '';
   if (data) {
     if (data.kind === 'synced') {
-      lyricsDescription = '재생 시간에 맞춰 표시 · 가사를 눌러 이동';
+      lyricsDescription = data.lines.some((line) => line.words?.length)
+        ? '단어 시간 포함 · 줄 단위 재생 표시'
+        : '재생 시간에 맞춰 표시 · 가사를 눌러 이동';
     } else if (data.kind === 'plain') {
       lyricsDescription = '시간 정보가 없는 일반 가사';
     } else {
@@ -446,6 +446,15 @@ export function LyricsPanel({
             <Ionicons name="refresh-outline" size={20} color="white" />
           )}
         </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="수동 가사 검색 및 가져오기"
+          hitSlop={split ? 8 : 4}
+          style={[styles.search, split && styles.splitFindAgain]}
+          onPress={() => setSearchOpen(true)}
+        >
+          <Ionicons name="search-outline" size={20} color="#FFFFFFAA" />
+        </Pressable>
         <LyricsSourceControl
           compact={split}
           source={source === 'nas' && !providerForSong(song).lyrics ? 'auto' : source}
@@ -475,12 +484,16 @@ export function LyricsPanel({
     <>
       {lyrics.isRefetchError && data && (data.kind === 'plain' || data.kind === 'synced') && (
         <Text accessibilityRole="alert" style={styles.error}>
-          {lyrics.error.message}
+          {lyrics.error?.message}
         </Text>
       )}
       {data && data.kind !== 'missing' && (
-        <Text numberOfLines={split ? 1 : undefined} style={[styles.credit, split && styles.splitCredit]}>
-          {lyrics.offline && '저장된 가사 · '}{sourceName} · {lyricsDescription}
+        <Text
+          numberOfLines={split ? 1 : undefined}
+          style={[styles.credit, split && styles.splitCredit]}
+        >
+          {lyrics.offline && '저장된 가사 · '}
+          {sourceName} · {lyricsDescription}
         </Text>
       )}
     </>
@@ -489,6 +502,15 @@ export function LyricsPanel({
     <View style={[styles.panel, panelInsetStyle]}>
       <View style={split ? styles.fixedHeader : undefined}>{headerContent}</View>
       {lyricsContent}
+      {searchOpen && (
+        <LyricsSearch
+          key={lyrics.identity + ':' + lyrics.generation}
+          song={song}
+          duration={duration}
+          onClose={() => setSearchOpen(false)}
+          onSelected={() => changeSource('auto')}
+        />
+      )}
       {split ? <View style={styles.splitFooter}>{footerContent}</View> : footerContent}
     </View>
   );
@@ -516,8 +538,14 @@ const styles = StyleSheet.create({
     minHeight: 28,
     marginBottom: 12,
   },
-  findAgain: {
+  search: {
     marginRight: 'auto',
+    minWidth: 36,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  findAgain: {
     marginLeft: 8,
     minWidth: 40,
     minHeight: 40,

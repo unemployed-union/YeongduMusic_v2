@@ -121,6 +121,8 @@ async function checkSeeking() {
     './lyrics-edge-fade': { LyricsEdgeFade: 'Fade' }, './use-active-lyric-index': { useActiveLyricIndex: (lines, synced, value) => { activeOffset = value; return 0; } },
     './use-lyric-scroll': { useLyricScroll: () => ({ following: true, resume: () => { resumed++; } }) },
     './timing': timing, './use-lyric-timing': { useLyricTiming: () => ({ key: 'track', offsetMs }) }, './lyrics-timing-controls': { LyricsTimingControls: 'TimingControls' },
+    './lyrics-search': { LyricsSearch: 'LyricsSearch' },
+    '@/services/lyrics/discovery-options': { providerLabels: { lrclib: 'LRCLIB', nas: 'Synology NAS' } },
     './lyrics-source-control': { LyricsSourceControl: 'SourceControl' },
     './use-lyrics': { useLyrics: () => ({ data: document }) }, './use-lyrics-translation': { useLyricsTranslation: () => ({ enabled: false }) }, './lyrics-translation-controls': {},
     '@/stores/playback': { usePlaybackStore: select => select(playback) }, '@/services/playback/controller': { seek: async time => { sought = time; } },

@@ -7,7 +7,7 @@ export function parseLyrics(raw: string, provider: LyricsProvider): LyricsDocume
     .replace(/^\uFEFF/, '')
     .replace(/\r\n?/g, '\n')
     .split('\n');
-  const timed: { time: number; text: string }[] = [];
+  const timed: { time: number; text: string; words?: LyricLine['words'] }[] = [];
   const rawOffset = Number(raw.match(/\[offset:([+-]?\d+)\]/i)?.[1] ?? 0);
   const offset = Number.isFinite(rawOffset) ? rawOffset : 0;
   for (const row of rows) {
@@ -15,6 +15,17 @@ export function parseLyrics(raw: string, provider: LyricsProvider): LyricsDocume
     if (!matches.length) {
       continue;
     }
+    const words = [...row.matchAll(/<(\d{1,3}):([0-5]\d)(?:\.(\d{1,3}))?>([^<]*)/g)]
+      .filter((part) => part[4])
+      .map((part) => ({
+        time: Math.max(
+          0,
+          Number(part[1]) * 60 +
+            Number(part[2]) +
+            (Number((part[3] ?? '').padEnd(3, '0')) - offset) / 1000,
+        ),
+        text: part[4],
+      }));
     const text = row
       .replace(timestamp, '')
       .replace(/<\d+:\d{2}(?:\.\d+)?>/g, '')
@@ -24,7 +35,11 @@ export function parseLyrics(raw: string, provider: LyricsProvider): LyricsDocume
         Number(match[1]) * 60000 +
         Number(match[2]) * 1000 +
         Number((match[3] ?? '').padEnd(3, '0'));
-      timed.push({ time: Math.max(0, milliseconds - offset) / 1000, text });
+      timed.push({
+        time: Math.max(0, milliseconds - offset) / 1000,
+        text,
+        ...(words.length ? { words } : {}),
+      });
     }
   }
   if (timed.some((line) => line.text)) {
