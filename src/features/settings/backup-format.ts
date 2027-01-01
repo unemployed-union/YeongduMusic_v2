@@ -19,6 +19,10 @@ import {
 } from '@/features/favorites/display-preferences';
 import { parseBlurPreferences, type BlurPreferences } from './blur-preferences';
 import { parseAppearance, type AppearancePreferences } from '@/theme/appearance';
+import {
+  parsePlayerBackgroundPreferences,
+  type PlayerBackgroundPreferences,
+} from './player-background-preferences';
 
 export const MAX_BACKUP_BYTES = 2 * 1024 * 1024;
 export type SettingsBackup = {
@@ -41,6 +45,7 @@ export type SettingsBackup = {
     blurEnabled?: boolean;
     blur?: BlurPreferences;
     appearance?: AppearancePreferences;
+    playerBackground?: PlayerBackgroundPreferences;
   };
   account?: {
     scope: string;
@@ -153,6 +158,11 @@ export function parseSettingsBackup(text: string): SettingsBackup {
   }
   if (preferences.appearance !== undefined) {
     result.preferences.appearance = parseAppearance(preferences.appearance);
+  }
+  if (preferences.playerBackground !== undefined) {
+    result.preferences.playerBackground = parsePlayerBackgroundPreferences(
+      preferences.playerBackground,
+    );
   }
   if (preferences.blur !== undefined) {
     result.preferences.blur = parseBlurPreferences(preferences.blur);

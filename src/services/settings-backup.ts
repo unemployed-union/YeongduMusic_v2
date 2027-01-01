@@ -10,6 +10,7 @@ import { useHapticPreferences } from '@/stores/haptic-preferences';
 import { useFavoriteDisplayPreferences } from '@/stores/favorite-display-preferences';
 import { useBlurPreferences } from '@/stores/blur-preferences';
 import { useAppearancePreferences } from '@/stores/appearance-preferences';
+import { usePlayerBackgroundPreferences } from '@/stores/player-background-preferences';
 import { useStreamingPreferences } from '@/stores/streaming-preferences';
 import { useFolderExclusionStore } from '@/stores/folder-exclusions';
 import { useHiddenFeatureAccess } from '@/stores/hidden-feature-access';
@@ -38,6 +39,7 @@ async function prepare() {
     useFavoriteDisplayPreferences.getState().load(true),
     useBlurPreferences.getState().load(true),
     useAppearancePreferences.getState().load(true),
+    usePlayerBackgroundPreferences.getState().load(true),
   ]);
   const states = [
     useLyricsTranslationStore.getState(),
@@ -53,6 +55,7 @@ async function prepare() {
     useFavoriteDisplayPreferences.getState(),
     useBlurPreferences.getState(),
     useAppearancePreferences.getState(),
+    usePlayerBackgroundPreferences.getState(),
   ];
   for (const state of states) {
     if (!state.ready || state.error) {
@@ -106,6 +109,7 @@ function snapshot(includeAccount: boolean): SettingsBackup {
     favoriteDisplay: useFavoriteDisplayPreferences.getState().preferences,
     blurEnabled: useBlurPreferences.getState().enabled,
     appearance: useAppearancePreferences.getState().preferences,
+    playerBackground: usePlayerBackgroundPreferences.getState().preferences,
     blur: {
       enabled: useBlurPreferences.getState().enabled,
       areas: useBlurPreferences.getState().areas,
@@ -319,6 +323,14 @@ async function applyBackupPreferences(
     await apply(
       () => useAppearancePreferences.getState().restore(preferences),
       () => useAppearancePreferences.getState().restore(original),
+    );
+  }
+  if (backup.preferences.playerBackground && previous.preferences.playerBackground) {
+    const preferences = backup.preferences.playerBackground;
+    const original = previous.preferences.playerBackground;
+    await apply(
+      () => usePlayerBackgroundPreferences.getState().restore(preferences),
+      () => usePlayerBackgroundPreferences.getState().restore(original),
     );
   }
 }

@@ -12,6 +12,7 @@ import { PlaybackOptionsSettings } from '@/features/playback/playback-options-se
 import { LyricsTranslationSettings } from '@/features/lyrics/translation-settings';
 import { ThemeSettings } from '@/features/settings/theme-settings';
 import { BlurSettings } from '@/features/settings/blur-settings';
+import { PlayerBackgroundSettings } from '@/features/settings/player-background-settings';
 import { SeekPlaybackSettings } from '@/features/playback/seek-playback-settings';
 import { LoudnessSettings } from '@/features/playback/loudness-settings';
 import { Platform } from 'react-native';
@@ -65,6 +66,13 @@ export default function PlaybackSettingsScreen() {
           icon="color-palette-outline"
           href="/settings/colors"
         />
+      </SettingsSection>
+      <SettingsSection
+        title="재생 화면 배경"
+        description={SETTINGS_DESCRIPTIONS.playerBackground}
+        nativeContent
+      >
+        <PlayerBackgroundSettings />
       </SettingsSection>
       {!isIosSystemSettingsAvailable && (
         <SettingsSection title="화면 효과" description={SETTINGS_DESCRIPTIONS.blur} nativeContent>

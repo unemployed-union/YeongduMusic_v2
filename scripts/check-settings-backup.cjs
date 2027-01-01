@@ -25,12 +25,14 @@ const hapticRules = load('src/features/haptics/preferences.ts');
 const favoriteDisplayRules = load('src/features/favorites/display-preferences.ts');
 const blurRules = load('src/features/settings/blur-preferences.ts');
 const appearanceRules = load('src/theme/appearance.ts');
+const playerBackgroundRules = load('src/features/settings/player-background-preferences.ts');
 const { loadSource } = require('./test-source-loader.cjs');
 const translationRules = loadSource('src/features/lyrics/translation-preferences.ts');
 const format = load('src/features/settings/backup-format.ts', {
   '@/features/lyrics/translation-preferences': translationRules,
   '@/features/haptics/preferences': hapticRules,
   './menu-layout': menuRules,
+  './player-background-preferences': playerBackgroundRules,
   '@/features/hidden-music/rules': hiddenRules, '@/features/playlists/rules': playlistRules, '@/services/local-music/folders': folders,
 });
 const saved = new Map(), hiddenProfiles = new Map(), playlistProfiles = new Map();
@@ -63,6 +65,10 @@ const haptics = load('src/stores/haptic-preferences.ts', { ...themeMocks, '@/fea
 const favoriteDisplay = load('src/stores/favorite-display-preferences.ts', themeMocks).useFavoriteDisplayPreferences;
 const blur = load('src/stores/blur-preferences.ts', themeMocks).useBlurPreferences;
 const appearance = load('src/stores/appearance-preferences.ts', themeMocks).useAppearancePreferences;
+const playerBackground = load('src/stores/player-background-preferences.ts', {
+  ...themeMocks,
+  '@/features/settings/player-background-preferences': playerBackgroundRules,
+}).usePlayerBackgroundPreferences;
 const hiddenMocks = {
   '@/features/hidden-music/rules': hiddenRules,
   '@/services/hidden-music/biometrics': { authenticateHiddenSettings: async () => { authCalls++; if (failAuth) throw new Error('인증 취소'); } },
@@ -85,6 +91,7 @@ const service = load('src/services/settings-backup.ts', {
   '@/stores/lyrics-translation': translations,
   '@/features/lyrics/translation-preferences': translationRules,
   '@/stores/appearance-preferences': { useAppearancePreferences: appearance },
+  '@/stores/player-background-preferences': { usePlayerBackgroundPreferences: playerBackground },
   '@/stores/blur-preferences': { useBlurPreferences: blur },
   '@/stores/favorite-display-preferences': { useFavoriteDisplayPreferences: favoriteDisplay },
   '@/stores/haptic-preferences': { useHapticPreferences: haptics },
@@ -111,9 +118,12 @@ async function main() {
   assert.throws(() => format.parseSettingsBackup('garbage'));
   for (const change of [{ format: 'other' }, { version: 999 }, { exportedAt: 'invalid' }, { preferences: { ...general.preferences, hideArtwork: 'true' } },
     { preferences: { ...general.preferences, quality: 'lossless' } }, { preferences: { ...general.preferences, excludedFolders: [null] } },
-    { preferences: { ...general.preferences, excludedFolders: Array(201).fill('/Music') } }, { preferences: { ...general.preferences, themeMode: 'blue' } }]) {
+    { preferences: { ...general.preferences, excludedFolders: Array(201).fill('/Music') } }, { preferences: { ...general.preferences, themeMode: 'blue' } },
+    { preferences: { ...general.preferences, playerBackground: { mode: 'invalid', brightness: 50, intensity: 70, blurStrength: 75, pauseOnLowPower: true } } }]) {
     assert.throws(() => format.parseSettingsBackup(JSON.stringify({ ...general, ...change })));
   }
+  const withBg = format.parseSettingsBackup(JSON.stringify({ ...general, preferences: { ...general.preferences, playerBackground: { mode: 'ambient', brightness: 45, intensity: 80, blurStrength: 60, pauseOnLowPower: false } } }));
+  assert.deepEqual(withBg.preferences.playerBackground, { mode: 'ambient', brightness: 45, intensity: 80, blurStrength: 60, pauseOnLowPower: false });
   assert.throws(() => format.checkBackupSize('가'.repeat(format.MAX_BACKUP_BYTES / 2)), /2MB/, 'Size limit counts UTF-8 bytes');
   await privacy.getState().load('demo'); await playlists.getState().load('demo');
   const before = JSON.parse(await service.createSettingsBackup());
@@ -125,7 +135,7 @@ async function main() {
   assert.equal(display.getState().hideArtwork, true); assert.equal(library.getState().includeFolderAlbums, false);
   assert.equal(streaming.getState().quality, 'mp3'); assert.deepEqual(exclusions.getState().folders, ['/storage/primary/Music/제외']);
   const restored = JSON.parse(await service.createSettingsBackup());
-  assert.deepEqual(restored.preferences, { ...clean.preferences, translation: { enabled: true, engine: loadSource('src/services/lyrics/translation-models.ts').defaultEngine, options: {source:'en',target:'ko'} }, playOnSeek: false, groupAlbumsByTitle: false, menus: menus.getState().layout, themeMode: 'auto', libraryDetails: { artistPhotos: true, albumColors: true }, haptics: hapticRules.DEFAULT_HAPTIC_PREFERENCES, favoriteDisplay: favoriteDisplayRules.DEFAULT_FAVORITE_DISPLAY, blurEnabled: true, blur: blurRules.DEFAULT_BLUR_PREFERENCES, appearance: appearanceRules.DEFAULT_APPEARANCE }, 'Round trip includes all general settings');
+  assert.deepEqual(restored.preferences, { ...clean.preferences, translation: { enabled: true, engine: loadSource('src/services/lyrics/translation-models.ts').defaultEngine, options: {source:'en',target:'ko'} }, playOnSeek: false, groupAlbumsByTitle: false, menus: menus.getState().layout, themeMode: 'auto', libraryDetails: { artistPhotos: true, albumColors: true }, haptics: hapticRules.DEFAULT_HAPTIC_PREFERENCES, favoriteDisplay: favoriteDisplayRules.DEFAULT_FAVORITE_DISPLAY, blurEnabled: true, blur: blurRules.DEFAULT_BLUR_PREFERENCES, appearance: appearanceRules.DEFAULT_APPEARANCE, playerBackground: playerBackgroundRules.DEFAULT_PLAYER_BACKGROUND_PREFERENCES }, 'Round trip includes all general settings');
   const translation = restored.preferences.translation;
   const custom = {
     ...translation.engine, provider: 'gemini', quality: 'custom', detect: false,

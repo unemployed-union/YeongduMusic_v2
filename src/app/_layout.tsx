@@ -20,6 +20,7 @@ import { useFavoritesStore } from '@/stores/favorites';
 import { useFavoriteDisplayPreferences } from '@/stores/favorite-display-preferences';
 import { useBlurPreferences } from '@/stores/blur-preferences';
 import { useAppearancePreferences } from '@/stores/appearance-preferences';
+import { usePlayerBackgroundPreferences } from '@/stores/player-background-preferences';
 import { workspaceLayout } from '@/theme/layout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIosSystemSettingsReady } from '@/features/settings/ios-system-settings';
@@ -56,6 +57,11 @@ function Navigation() {
   useEffect(() => {
     void loadAppearance();
   }, [loadAppearance]);
+  const playerBackgroundReady = usePlayerBackgroundPreferences((state) => state.ready);
+  const loadPlayerBackground = usePlayerBackgroundPreferences((state) => state.load);
+  useEffect(() => {
+    void loadPlayerBackground();
+  }, [loadPlayerBackground]);
   const customTheme = useAppearancePreferences(
     (state) => !!(state.preferences.accent || state.preferences.background),
   );
@@ -122,7 +128,8 @@ function Navigation() {
     artworkReady &&
     themeReady &&
     blurReady &&
-    appearanceReady;
+    appearanceReady &&
+    playerBackgroundReady;
   usePlaybackRecovery({
     ready: allReady,
     privacyReady: privacy.ready,

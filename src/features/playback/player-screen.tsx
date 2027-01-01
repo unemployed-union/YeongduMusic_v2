@@ -502,7 +502,13 @@ export function PlayerScreen({
   return (
     <Animated.View style={[styles.player, animatedStyle]}>
       <BlurTargetView ref={menuBlurTarget} collapsable={false} style={styles.player}>
-        <PlayerBackground colors={colors} active={visible} />
+        <PlayerBackground
+          colors={colors}
+          active={visible}
+          split={layout.split}
+          width={width}
+          height={height}
+        />
         <View
           onLayout={(event) => setScreenHeight(event.nativeEvent.layout.height)}
           accessibilityElementsHidden={menuOpen}

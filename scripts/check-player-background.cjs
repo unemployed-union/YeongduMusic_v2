@@ -23,6 +23,7 @@ function load(file, resolve) {
 }
 const palette = load('src/features/playback/artwork-colors.ts', () => { throw new Error('Unexpected runtime dependency'); });
 const layers = load('src/features/playback/background-layers.ts', () => { throw new Error('Unexpected runtime dependency'); });
+const backgroundPrefsRules = load('src/features/settings/player-background-preferences.ts', () => { throw new Error('Unexpected runtime dependency'); });
 let available = true;
 const requests = [];
 const native = { getColors: (uri) => new Promise((resolve, reject) => requests.push({ uri, resolve, reject })) };
@@ -53,10 +54,15 @@ function checkBackgroundRendering() {
   const slots = [], effects = [], animationCallbacks = [], rnTasks = [];
   let cursor = 0, dirty = false, timingCount = 0;
   const jsx = (type, props, key) => ({ type, props, key });
+  const renderFreshLayer = node => { effects.length = 0; const tree = node.type(node.props); effects.splice(0).forEach(effect => effect()); return tree; };
+  const storeState = { ambient: palette.DEFAULT_AMBIENT_PALETTE, artworkUri: null };
+  const appearanceState = { preferences: { playerBackground: null } };
+  const defaultPrefs = { mode: 'default', brightness: 50, intensity: 70, blurStrength: 75, pauseOnLowPower: true };
+  let reducedMotion = false;
   const { PlayerBackground } = load('src/features/playback/player-background.tsx', name => {
     const modules = {
       react: {
-        useCallback: fn => fn, useEffect: fn => effects.push(fn),
+        useCallback: fn => fn, useEffect: fn => effects.push(fn), useMemo: fn => fn(),
         useState: initial => {
           const index = cursor++; if (!(index in slots)) slots[index] = initial;
           return [slots[index], next => { slots[index] = next; dirty = true; }];
@@ -67,24 +73,29 @@ function checkBackgroundRendering() {
         },
       },
       'react/jsx-runtime': { jsx, jsxs: jsx },
-      'react-native': { View: 'View', StyleSheet: { absoluteFill: {} } },
+      'react-native': { View: 'View', StyleSheet: { absoluteFill: {} }, useWindowDimensions: () => ({ width: 1280, height: 800 }) },
       'expo-linear-gradient': { LinearGradient: 'Gradient' },
       'react-native-reanimated': { __esModule: true, default: { View: 'AnimatedView' },
         useSharedValue: initial => ({ value: initial, get() { return this.value; }, set(value) { this.value = value; } }),
-        useAnimatedStyle: fn => fn(), cancelAnimation() {}, Easing: { inOut: value => value, cubic: 'cubic' },
+        useAnimatedStyle: fn => fn(), useReducedMotion: () => reducedMotion, cancelAnimation() {}, Easing: { inOut: value => value, cubic: 'cubic' },
         withTiming: (to, options, callback) => { timingCount++; animationCallbacks.push(callback); return { to, options }; },
       },
       'react-native-worklets': { scheduleOnRN: (fn, ...args) => rnTasks.push(() => fn(...args)) },
+      '@/stores/appearance-preferences': { useAppearancePreferences: select => select(appearanceState) },
+      '@/stores/player-background': { usePlayerBackgroundStore: select => select(storeState) },
+      '@/stores/player-background-preferences': { usePlayerBackgroundPreferences: select => select({ preferences: defaultPrefs }) },
+      '@/services/playback/use-low-power-mode': { useLowPowerMode: () => false },
+      './artwork-colors': palette,
+      './ambient-background-layer': { AmbientBackgroundLayer: 'AmbientBackgroundLayer' },
       './background-layers': layers,
     };
     assert(name in modules, name); return modules[name];
   });
-  const render = (colors, active = true) => {
+  const render = (colors, active = true, extra = {}) => {
     let tree, passes = 0;
-    do { dirty = false; cursor = 0; tree = PlayerBackground({ colors, active }); assert(++passes < 8); } while (dirty);
+    do { dirty = false; cursor = 0; tree = PlayerBackground({ colors, active, ...extra }); assert(++passes < 8); } while (dirty);
     return tree;
   };
-  const renderFreshLayer = node => { effects.length = 0; const tree = node.type(node.props); effects.splice(0).forEach(effect => effect()); return tree; };
   let tree = render(red);
   assert.equal(renderFreshLayer(tree.props.children[0]).props.style[1].opacity, 1);
   tree = render(blue);
@@ -110,9 +121,114 @@ function checkBackgroundRendering() {
   complete.props.onComplete(complete.props.layer.id); tree = render(red);
   assert.equal(renderFreshLayer(tree.props.children[0]).props.style[1].opacity, 1, 'Completed backgrounds remain opaque on native remount');
   assert.equal(timingCount, 1, 'Restore and completed-layer remounts never restart the fade');
+
+  // Verify ambient & dynamic modes, reduced motion, and low-power motion gating.
+  const ambientTree = render(red, true, { preferences: { ...defaultPrefs, mode: 'ambient' }, split: true, width: 1600, height: 1000 });
+  const ambientNode = renderFreshLayer(ambientTree.props.children.at(-1)).props.children;
+  assert.equal(ambientNode.type, 'AmbientBackgroundLayer');
+  assert.equal(ambientNode.props.animateMotion, false, 'Static ambient mode disables motion');
+  assert.equal(ambientNode.props.split, true);
+
+  const dynamicTree = render(red, true, { preferences: { ...defaultPrefs, mode: 'dynamic', pauseOnLowPower: true }, lowPowerMode: false });
+  assert.equal(renderFreshLayer(dynamicTree.props.children.at(-1)).props.children.props.animateMotion, true, 'Dynamic mode animates when active');
+
+  const lowPowerTree = render(red, true, { preferences: { ...defaultPrefs, mode: 'dynamic', pauseOnLowPower: true }, lowPowerMode: true });
+  assert.equal(renderFreshLayer(lowPowerTree.props.children.at(-1)).props.children.props.animateMotion, false, 'Low-power mode pauses ambient motion');
+
+  reducedMotion = true;
+  const reducedTree = render(red, true, { preferences: { ...defaultPrefs, mode: 'dynamic' }, lowPowerMode: false });
+  assert.equal(renderFreshLayer(reducedTree.props.children.at(-1)).props.children.props.animateMotion, false, 'System reduced motion pauses ambient motion');
+  reducedMotion = false;
+}
+
+function checkAmbientColorEngine() {
+  const chromatic = palette.ambientFromImageColors({
+    platform: 'android',
+    dominant: '#D93B6B',
+    vibrant: '#3498DB',
+    lightVibrant: '#F7DC6F',
+    darkVibrant: '#5B2C6F',
+    muted: '#7F8C8D',
+    darkMuted: '#1F2A44',
+    lightMuted: '#D5DBDB',
+    average: '#524B74',
+  });
+  assert.equal(chromatic.ambient.length, 5);
+  assert.equal(chromatic.isAchromatic, false);
+  assert.notEqual(chromatic.ambient[1], chromatic.ambient[2], 'Distinct primary and secondary colors extracted');
+
+  const iosPalette = palette.ambientFromImageColors({
+    platform: 'ios',
+    background: '#213B66',
+    primary: '#E85D75',
+    secondary: '#45B7D1',
+    detail: '#F5CBA7',
+    quality: 'low',
+  });
+  assert.equal(iosPalette.ambient.length, 5);
+  assert.equal(iosPalette.isAchromatic, false);
+
+  const grayscale = palette.ambientFromImageColors({
+    platform: 'android',
+    dominant: '#808080',
+    vibrant: '#999999',
+    lightVibrant: '#CCCCCC',
+    darkVibrant: '#333333',
+    muted: '#666666',
+    darkMuted: '#222222',
+    lightMuted: '#DDDDDD',
+    average: '#777777',
+  });
+  assert.equal(grayscale.isAchromatic, true, 'Grayscale covers are detected as achromatic');
+  const tunedGray = palette.tuneAmbientPalette(grayscale, { brightness: 50, intensity: 100, blurStrength: 75 });
+  for (const hexColor of [tunedGray.baseTop, tunedGray.baseMid, tunedGray.baseDeep, tunedGray.washPrimary, tunedGray.washSecondary, tunedGray.washAccent, tunedGray.washGlow]) {
+    const r = hexColor.slice(1, 3), g = hexColor.slice(3, 5), b = hexColor.slice(5, 7);
+    assert.equal(r, g, 'No artificial hue injected into B&W cover: ' + hexColor);
+    assert.equal(g, b, 'No artificial hue injected into B&W cover: ' + hexColor);
+  }
+
+  const brightCover = palette.ambientFromImageColors({
+    platform: 'android',
+    dominant: '#FFF9E6',
+    vibrant: '#FFE066',
+    lightVibrant: '#FFFFFF',
+    darkVibrant: '#D4AC0D',
+    muted: '#F4F1DE',
+    darkMuted: '#B7950B',
+    lightMuted: '#FEF9E7',
+    average: '#FAF3DD',
+  });
+  const tunedBright = palette.tuneAmbientPalette(brightCover, { brightness: 60, intensity: 70, blurStrength: 75 });
+  const tunedDark = palette.tuneAmbientPalette(palette.DEFAULT_AMBIENT_PALETTE, { brightness: 50, intensity: 70, blurStrength: 75 });
+  assert(tunedBright.scrimBottomAlpha > tunedDark.scrimBottomAlpha, 'Bright covers receive stronger readability scrims');
+  assert(tunedBright.lyricsScrimAlpha > tunedDark.lyricsScrimAlpha, 'Bright covers protect lyric legibility');
+
+  const custom = palette.customAmbientPalette('#00AA55');
+  assert.equal(custom.ambient.length, 5);
+  assert.deepEqual(backgroundPrefsRules.parsePlayerBackgroundPreferences({
+    mode: 'ambient',
+    brightness: 62.4,
+    intensity: 80,
+    blurStrength: 45,
+    pauseOnLowPower: false,
+  }), {
+    mode: 'ambient',
+    brightness: 62,
+    intensity: 80,
+    blurStrength: 45,
+    pauseOnLowPower: false,
+  });
+  assert.throws(() => backgroundPrefsRules.parsePlayerBackgroundPreferences({
+    mode: 'neon',
+    brightness: 50,
+    intensity: 50,
+    blurStrength: 50,
+    pauseOnLowPower: true,
+  }));
 }
 
 async function check() {
+  checkAmbientColorEngine();
   checkBackgroundRendering();
   const first = await start('a');
   first.resolve(result('#FF0000')); await flush();
@@ -245,7 +361,7 @@ async function check() {
   const other = await start('another-paused-cover');
   other.resolve(result('#0000FF')); await flush();
   store.getState().selectArtwork(song('paused-open'), { immediate: true });
-  assert.deepEqual(layers.initialBackgroundLayers(store.getState().colors)[0], { id: 0, colors: red, animate: false }, 'Cached colors are opaque on the first player frame');
+  assert.deepEqual(layers.initialBackgroundLayers(store.getState().colors)[0], { id: 0, colors: red, ambient: undefined, artworkUri: null, animate: false }, 'Cached colors are opaque on the first player frame');
   changeAppState('background');
   store.getState().selectArtwork(song('background-open'), { immediate: true });
   await flush();

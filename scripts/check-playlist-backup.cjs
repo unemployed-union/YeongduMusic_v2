@@ -19,6 +19,7 @@ const rules = load('src/features/playlists/rules.ts'), hiddenRules = load('src/f
 const settingsFormat = load('src/features/settings/backup-format.ts', {
   '@/features/lyrics/translation-preferences': require('./test-source-loader.cjs').loadSource('src/features/lyrics/translation-preferences.ts'),
   './menu-layout': load('src/features/settings/menu-layout.ts'),
+  './player-background-preferences': load('src/features/settings/player-background-preferences.ts'),
   '@/features/hidden-music/rules': hiddenRules, '@/features/playlists/rules': rules,
   '@/services/local-music/folders': load('src/services/local-music/folders.ts'),
 });

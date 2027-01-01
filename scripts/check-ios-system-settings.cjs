@@ -122,7 +122,7 @@ function checkMenus() {
       '@/features/settings/settings-ui': { SettingsPage: 'Page', SettingsSection: 'Section', SettingsLink: 'Link' },
       '@/features/settings/version-settings': { VersionSettings: 'Version' }, '@/stores/hidden-feature-access': { useHiddenFeatureAccess: select => select({ ready: true, enabled: false }) },
       '@/components/toast-notice': { ToastNotice: 'Toast' }, '@/features/settings/theme-settings': { ThemeSettings: 'Theme' },
-      '@/features/settings/blur-settings': { BlurSettings: 'Blur' }, '@/features/playback/streaming-quality-settings': { StreamingQualitySettings: 'Quality' },
+      '@/features/settings/blur-settings': { BlurSettings: 'Blur' }, '@/features/settings/player-background-settings': { PlayerBackgroundSettings: 'PlayerBackgroundSettings' }, '@/features/playback/streaming-quality-settings': { StreamingQualitySettings: 'Quality' },
       '@/features/playback/playback-options-settings': { PlaybackOptionsSettings: 'Options' }, '@/features/lyrics/translation-settings': { LyricsTranslationSettings: 'Lyrics' } };
     mocks['@/features/playback/seek-playback-settings'] = { SeekPlaybackSettings: 'SeekPlaybackSettings' };
     mocks['react-native'] = { Platform: { OS: 'ios' } };

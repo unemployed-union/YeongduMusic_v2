@@ -6,10 +6,12 @@ import type { ImageColorsResult } from 'react-native-image-colors';
 import { resolveArtworkUri } from '@/services/artwork/source';
 import type { Song } from '@/types/music';
 import {
-  createArtworkGradient,
+  ambientFromImageColors,
+  createAmbientPalette,
+  DEFAULT_AMBIENT_PALETTE,
   DEFAULT_PLAYER_COLORS,
   EXTRACTION_FALLBACK,
-  gradientFromImageColors,
+  type AmbientPalette,
   type GradientColors,
 } from '@/features/playback/artwork-colors';
 
@@ -19,28 +21,46 @@ type ImageColorsModule = {
     config: { fallback: string; quality: 'low'; pixelSpacing: number },
   ) => Promise<ImageColorsResult>;
 };
+
+export type ResolvedBackground = {
+  colors: GradientColors;
+  ambient: AmbientPalette;
+  artworkUri: string | null;
+};
+
 type BackgroundState = {
   colors: GradientColors;
+  ambient: AmbientPalette;
+  artworkUri: string | null;
   artworkKey: string | null;
   selectArtwork: (song: Song, options?: { immediate?: boolean }) => void;
   reset: () => void;
 };
 
+const DEFAULT_RESOLVED: ResolvedBackground = {
+  colors: DEFAULT_PLAYER_COLORS,
+  ambient: DEFAULT_AMBIENT_PALETTE,
+  artworkUri: null,
+};
+
 // Memory only, shared across player mounts. URLs may contain a NAS session token.
-const cache = new Map<string, GradientColors>();
-const pending = new Map<string, Promise<GradientColors>>();
+const cache = new Map<string, ResolvedBackground>();
+const pending = new Map<string, Promise<ResolvedBackground>>();
 let selectedSong: Song | null = null;
 let selection = 0;
 let epoch = 0;
 let delay: ReturnType<typeof setTimeout> | undefined;
 
-function extractColors(uri: string, fallback: GradientColors): Promise<GradientColors> {
+function extractBackground(
+  uri: string,
+  fallback: ResolvedBackground,
+): Promise<ResolvedBackground> {
   const existing = pending.get(uri);
   if (existing) {
     return existing;
   }
   const requestEpoch = epoch;
-  const request = new Promise<GradientColors>((resolve, reject) => {
+  const request = new Promise<ResolvedBackground>((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('Artwork color extraction timed out')), 8000);
     void Promise.resolve()
       .then(async () => {
@@ -54,7 +74,12 @@ function extractColors(uri: string, fallback: GradientColors): Promise<GradientC
           quality: 'low',
           pixelSpacing: 10,
         });
-        return gradientFromImageColors(result);
+        const ambient = ambientFromImageColors(result);
+        return {
+          colors: ambient.gradient,
+          ambient,
+          artworkUri: resolvedUri,
+        };
       })
       .then(resolve, reject)
       .finally(() => clearTimeout(timeout));
@@ -63,7 +88,7 @@ function extractColors(uri: string, fallback: GradientColors): Promise<GradientC
   // Download completion belongs to the playback session, even if the screen is closed.
   void request
     .then(
-      (colors) => {
+      (resolved) => {
         if (epoch !== requestEpoch) {
           return;
         }
@@ -73,7 +98,7 @@ function extractColors(uri: string, fallback: GradientColors): Promise<GradientC
             cache.delete(oldest);
           }
         }
-        cache.set(uri, colors);
+        cache.set(uri, resolved);
       },
       () => {},
     )
@@ -87,6 +112,8 @@ function extractColors(uri: string, fallback: GradientColors): Promise<GradientC
 
 export const usePlayerBackgroundStore = create<BackgroundState>((set, get) => ({
   colors: DEFAULT_PLAYER_COLORS,
+  ambient: DEFAULT_AMBIENT_PALETTE,
+  artworkUri: null,
   artworkKey: null,
   selectArtwork: (song, { immediate = false } = {}) => {
     selectedSong = song;
@@ -97,9 +124,14 @@ export const usePlayerBackgroundStore = create<BackgroundState>((set, get) => ({
       return;
     }
     const uri = song.artworkUrl;
-    const fallback = song.palette
-      ? createArtworkGradient(song.palette[0], song.palette[1])
-      : DEFAULT_PLAYER_COLORS;
+    const fallbackAmbient = song.palette
+      ? createAmbientPalette(song.palette[0], song.palette[1])
+      : DEFAULT_AMBIENT_PALETTE;
+    const fallback: ResolvedBackground = {
+      colors: fallbackAmbient.gradient,
+      ambient: fallbackAmbient,
+      artworkUri: null,
+    };
     const key = uri ?? JSON.stringify([song.id, song.palette ?? null]);
     if (get().artworkKey === key && (!immediate || delay === undefined)) {
       return;
@@ -108,22 +140,39 @@ export const usePlayerBackgroundStore = create<BackgroundState>((set, get) => ({
     clearTimeout(delay);
     delay = undefined;
     const cached = uri ? cache.get(uri) : fallback;
-    // Do not flash a default color while waiting for the next album's palette.
-    set(cached ? { artworkKey: key, colors: cached } : { artworkKey: key });
-    if (cached || !uri) {
+    // Do not flash a default color or swap artworkUri ahead of its palette.
+    if (cached) {
+      set({
+        artworkKey: key,
+        colors: cached.colors,
+        ambient: cached.ambient,
+        artworkUri: cached.artworkUri,
+      });
+      return;
+    }
+    set({ artworkKey: key });
+    if (!uri) {
       return;
     }
     const prepare = () => {
       delay = undefined;
-      void extractColors(uri, fallback).then(
-        (colors) => {
+      void extractBackground(uri, fallback).then(
+        (resolved) => {
           if (selection === selected && get().artworkKey === key) {
-            set({ colors });
+            set({
+              colors: resolved.colors,
+              ambient: resolved.ambient,
+              artworkUri: resolved.artworkUri,
+            });
           }
         },
         () => {
           if (selection === selected && get().artworkKey === key) {
-            set({ colors: fallback });
+            set({
+              colors: fallback.colors,
+              ambient: fallback.ambient,
+              artworkUri: null,
+            });
           }
         },
       );
@@ -143,7 +192,12 @@ export const usePlayerBackgroundStore = create<BackgroundState>((set, get) => ({
     delay = undefined;
     cache.clear();
     pending.clear();
-    set({ artworkKey: null, colors: DEFAULT_PLAYER_COLORS });
+    set({
+      artworkKey: null,
+      colors: DEFAULT_RESOLVED.colors,
+      ambient: DEFAULT_RESOLVED.ambient,
+      artworkUri: DEFAULT_RESOLVED.artworkUri,
+    });
   },
 }));
 

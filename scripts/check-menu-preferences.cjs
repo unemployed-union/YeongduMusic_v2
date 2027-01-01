@@ -141,6 +141,7 @@ function checkSettingsUI(store) {
     'react/jsx-runtime': { jsx, jsxs: jsx }, '@/features/settings/settings-ui': { SettingsPage: 'Page', SettingsLink: 'Link', SettingsSection: 'Section' },
     '@/features/settings/theme-settings': { ThemeSettings: 'ThemeSettings' },
     '@/features/settings/blur-settings': { BlurSettings: 'BlurSettings' },
+    '@/features/settings/player-background-settings': { PlayerBackgroundSettings: 'PlayerBackgroundSettings' },
     '@/features/lyrics/translation-settings': { LyricsTranslationSettings: 'LyricsTranslationSettings' },
     '@/features/playback/streaming-quality-settings': { StreamingQualitySettings: 'StreamingQualitySettings' },
     '@/features/playback/playback-options-settings': { PlaybackOptionsSettings: 'PlaybackOptionsSettings' },
