@@ -31,7 +31,15 @@ const display = require(path.join(root, 'node_modules/zustand')).create(() => ({
 let appStateListener;
 const appState = { currentState: 'active', addEventListener: (_, callback) => { appStateListener = callback; return { remove() {} }; } };
 function changeAppState(state) { appState.currentState = state; appStateListener(state); }
+const shared = load('src/services/artwork/palette.ts', name => ({
+  'react-native': {Platform:{OS:'android'}},
+  expo: { requireOptionalNativeModule: () => available ? native : null },
+  '@/services/artwork/source': {resolveArtworkUri:async uri=>uri},
+  '@/services/cloud-music/request': load('src/services/cloud-music/request.ts',()=>{}),
+  '@/features/playback/artwork-colors': palette,
+})[name]);
 const { usePlayerBackgroundStore: store } = load('src/stores/player-background.ts', (name) => {
+  if (name === '@/services/artwork/palette') { return shared; }
   if (name === 'react-native') return { AppState: appState };
   if (name === './display-preferences') return { useDisplayPreferences: display };
   if (name === 'zustand') return require(path.join(root, 'node_modules/zustand'));
@@ -274,6 +282,7 @@ async function check() {
   old.resolve(result('#FF0000')); await flush();
   assert.deepEqual(store.getState().colors, green, 'Late old response never recolors the current song');
   const beforeCacheHit = requests.length;
+  assert.deepEqual(await shared.readArtworkColors('mock:current',new AbortController().signal), green);
   select('b');
   assert.deepEqual(store.getState().colors, blue, 'Previously resolved artwork restores synchronously');
   tick(120); await flush();

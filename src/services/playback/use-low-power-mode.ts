@@ -1,37 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
-import { requireOptionalNativeModule } from 'expo';
+import { addLowPowerModeListener, isLowPowerModeEnabledAsync } from 'expo-battery';
 
-type OptionalBatteryModule = {
-  getPowerStateAsync?: () => Promise<{ lowPowerMode?: boolean }>;
-  isLowPowerModeEnabledAsync?: () => Promise<boolean>;
-};
-
-async function readLowPowerMode(): Promise<boolean> {
-  const battery = requireOptionalNativeModule<OptionalBatteryModule>('ExpoBattery');
-  if (!battery) {
-    return false;
-  }
-
-  try {
-    if (typeof battery.isLowPowerModeEnabledAsync === 'function') {
-      return Boolean(await battery.isLowPowerModeEnabledAsync());
-    }
-    if (typeof battery.getPowerStateAsync === 'function') {
-      const state = await battery.getPowerStateAsync();
-      return Boolean(state?.lowPowerMode);
-    }
-  } catch {
-    return false;
-  }
-
-  return false;
-}
-
-/**
- * Checks OS low-power mode when an optional native battery module is present.
- * Falls back cleanly to false without adding native dependencies.
- */
 export function useLowPowerMode(enabled: boolean): boolean {
   const [lowPower, setLowPower] = useState(false);
 
@@ -41,12 +11,20 @@ export function useLowPowerMode(enabled: boolean): boolean {
     }
 
     let mounted = true;
+    let revision = 0;
+    const listener = addLowPowerModeListener(({ lowPowerMode }) => {
+      revision++;
+      setLowPower(lowPowerMode);
+    });
     const refresh = () => {
-      void readLowPowerMode().then((active) => {
-        if (mounted) {
-          setLowPower(active);
-        }
-      });
+      const request = ++revision;
+      void isLowPowerModeEnabledAsync()
+        .catch(() => false)
+        .then((active) => {
+          if (mounted && revision === request) {
+            setLowPower(active);
+          }
+        });
     };
 
     refresh();
@@ -58,6 +36,7 @@ export function useLowPowerMode(enabled: boolean): boolean {
 
     return () => {
       mounted = false;
+      listener.remove();
       subscription.remove();
     };
   }, [enabled]);

@@ -222,12 +222,20 @@ async function checkAlbumColors() {
   assert.deepEqual(render(), { colors: palette.DEFAULT_PLAYER_COLORS, ready: true }, 'Extraction failure cannot leave the album stuck loading');
   enabled = false; assert.deepEqual(render(), { colors: palette.DEFAULT_PLAYER_COLORS, ready: true }); assert(pending[2].signal.aborted);
   let hidden = false, enabledPreference = true, reads = 0;
+  let mode='default';
   const prepare = load('src/features/library/prepare-album-colors.ts', {
+    '@/stores/player-background-preferences':{usePlayerBackgroundPreferences:{getState:()=>({preferences:{album:{mode}}})}},
+    '@/features/settings/player-background-preferences':load('src/features/settings/player-background-preferences.ts'),
     '@/stores/display-preferences': { useDisplayPreferences: { getState: () => ({ hideArtwork: hidden }) } },
     '@/stores/library-detail-preferences': { useLibraryDetailPreferences: { getState: () => ({ load: async () => {}, loadError: false, preferences: { albumColors: enabledPreference } }) } },
     '@/services/artwork/palette': { readArtworkColors: async () => { reads++; } },
   }).prepareAlbumColors;
   await prepare(undefined); hidden = true; await prepare('file:///a'); hidden = false; enabledPreference = false; await prepare('file:///a'); assert.equal(reads, 0);
+  mode='solid';
+  enabledPreference=true;
+  await prepare('file:///solid');
+  assert.equal(reads,0);
+  mode='default';
   enabledPreference = true; await prepare('file:///a'); assert.equal(reads, 1, 'Touch prewarming respects artwork visibility and album-color preferences');
 }
 function checkAlbumScreen(store, platform) {
@@ -239,6 +247,7 @@ function checkAlbumScreen(store, platform) {
   const isIOS = platform === 'ios';
   store.setState({ ready: true, loadError: false, preferences: { artistPhotos: true, albumColors: true } });
   const songs = [{ id: 'one', artworkUrl: 'file:///cover' }];
+  let albumMode='default';
   const Screen = load('src/app/(tabs)/(library)/album/[id].tsx', { ...uiMocks, react: h.react, 'react-native': runtime,
     'expo-router': { Stack: { Screen: 'StackScreen' }, useIsFocused: () => true, useLocalSearchParams: () => params },
     '@/features/library/album-library': albumHelpers,
@@ -253,6 +262,7 @@ function checkAlbumScreen(store, platform) {
     '@/features/library/queries': { useAlbumSongs: () => ({ data: { items: songs, total: songs.length } }) }, '@/features/playback/play-and-open-player': { playAndOpenPlayer: async (queue, index) => { played.push({ queue, index }); } },
     '@/stores/library-detail-preferences': { useLibraryDetailPreferences: selector => selector ? selector(store.getState()) : store.getState() }, '@/stores/display-preferences': { useDisplayPreferences: selector => selector({ hideArtwork: hidden }) },
     '@/features/library/use-album-colors': { useAlbumColors: (uri, p, value) => { enabled = value; return { colors: palette.DEFAULT_PLAYER_COLORS, ready: colorsReady }; } },
+    '@/features/library/album-background': { AlbumBackground:'AlbumBackground',useAlbumBackgroundOptions:()=>({mode:albumMode}),useAlbumBackground: uri=>({ambient:palette.DEFAULT_AMBIENT_PALETTE,artworkUri:uri}) },
     '@/features/library/use-album-header': header.module,
   }).default;
   const render = () => h.render(Screen);
@@ -328,7 +338,17 @@ function checkAlbumScreen(store, platform) {
   songs.push({ id: 'two', artworkUrl: 'file:///selected-cover', artworkOriginal: { artworkUrl: 'file:///old' } });
   list = findList(render());
   assert.equal(nodes(list.props.ListHeaderComponent).find(node => node.type === 'Artwork').props.item.artworkUrl, 'file:///selected-cover', 'A chosen cover takes priority over earlier original artwork');
+  albumMode='dynamic';
+  const ambientView=()=>nodes(render()).find(node=>node.type==='AlbumBackground');
+  assert.equal(ambientView().props.artworkUri,'file:///selected-cover');
+  scroll(-84);
+  assert.equal(ambientView().props.artworkUri,'file:///selected-cover');
   songs.pop();
+  assert.equal(ambientView().props.artworkUri,'file:///cover');
+  albumMode='solid';
+  assert(!ambientView());
+  assert(!enabled);
+  albumMode='default';
   hidden = true; assert(!hasBackdrop(render())); assert.equal(enabled, false);
   hidden = false; store.setState({ preferences: { artistPhotos: true, albumColors: false } }); assert(!hasBackdrop(render()));
   store.setState({ preferences: { artistPhotos: true, albumColors: true } }); songs[0].artworkUrl = undefined; assert(!hasBackdrop(render()));

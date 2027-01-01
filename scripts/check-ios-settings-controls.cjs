@@ -123,6 +123,7 @@ const swiftNames = [
   'RNHostView',
   'Section',
   'SecureField',
+  'RoundedRectangle',
   'Slider',
   'Spacer',
   'Text',
@@ -261,6 +262,8 @@ function harness(overrides = {}, eagerEffects = false) {
     '@/stores/web-metadata': { useWebMetadataStore: useStore(metadata) },
     '@/stores/folder-exclusions': { useFolderExclusionStore: useStore(exclusions) },
     '@/stores/local-music': { useLocalMusicStore: useStore(local) },
+    '@/stores/player-background': {usePlayerBackgroundStore:useStore({ambient:loadSource('src/features/playback/artwork-colors.ts').DEFAULT_AMBIENT_PALETTE})},
+    '@/stores/player-background-preferences': {usePlayerBackgroundPreferences:useStore({...status,preferences:loadSource('src/features/settings/player-background-preferences.ts').DEFAULT_PLAYER_BACKGROUND_PREFERENCES,updateAlbum:action('album-background'),load:action('load-background')})},
     '@/stores/appearance-preferences': { useAppearancePreferences: useStore(appearance) },
     '@/stores/auth': { useAuthStore: useStore({ mode: 'nas', session: {} }) },
     '@/stores/hidden-feature-access': { useHiddenFeatureAccess: useStore(access) },
@@ -492,6 +495,8 @@ async function main() {
   const playback = harness();
   const Playback = playback.load('src/app/(settings)/settings/playback.tsx').default;
   let tree = playback.render(() => Playback());
+  find(tree,'Toggle','재생 화면 배경 설정과 동일하게 적용').props.onIsOnChange(true);
+  assert.deepEqual(calls.at(-1),['album-background',{linked:true}]);
   find(tree, 'Picker', '목표 음량').props.onSelectionChange('-23');
   assert.deepEqual(calls.find((call) => call[0] === 'loudness')[1], { target: -23 });
   assert(

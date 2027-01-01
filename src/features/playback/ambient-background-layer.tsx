@@ -9,11 +9,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import {
-  tuneAmbientPalette,
-  withAlpha,
-  type AmbientPalette,
-} from './artwork-colors';
+import { tuneAmbientPalette, withAlpha, type AmbientPalette } from './artwork-colors';
 
 const CLOUD_A_DURATION_MS = 28000;
 const CLOUD_B_DURATION_MS = 39000;
@@ -29,6 +25,9 @@ export type AmbientBackgroundLayerProps = {
   width: number;
   height: number;
   animateMotion: boolean;
+  motion?: number;
+  blurOnly?: boolean;
+  imageLimit?: number;
 };
 
 /**
@@ -46,6 +45,9 @@ export const AmbientBackgroundLayer = memo(function AmbientBackgroundLayer({
   width,
   height,
   animateMotion,
+  motion = 50,
+  blurOnly = false,
+  imageLimit,
 }: AmbientBackgroundLayerProps) {
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const effectiveArtworkUri = artworkUri && failedUri !== artworkUri ? artworkUri : null;
@@ -59,7 +61,17 @@ export const AmbientBackgroundLayer = memo(function AmbientBackgroundLayer({
   // Use oversized square canvases centered over the viewport so drift & rotation never expose edges.
   const safeWidth = Math.max(1, width);
   const safeHeight = Math.max(1, height);
-  const cloudSize = Math.ceil(Math.max(safeWidth, safeHeight) * 1.48);
+  const cloudSize = Math.ceil(Math.max(safeWidth, safeHeight) * (blurOnly ? 1.08 : 1.48));
+  // Request a small decode target and enlarge the blurred result as a single layer.
+  const imageSize = Math.min(cloudSize, imageLimit ?? cloudSize);
+  const scale = cloudSize / imageSize;
+  const imageStyle = {
+    width: imageSize,
+    height: imageSize,
+    left: (cloudSize - imageSize) / 2,
+    top: (cloudSize - imageSize) / 2,
+    transform: [{ scale }],
+  };
   const primaryBlur = Platform.OS === 'ios' ? tuned.primaryBlurIos : tuned.primaryBlurAndroid;
   const secondaryBlur = Platform.OS === 'ios' ? tuned.secondaryBlurIos : tuned.secondaryBlurAndroid;
 
@@ -72,30 +84,34 @@ export const AmbientBackgroundLayer = memo(function AmbientBackgroundLayer({
     cancelAnimation(driftB);
     cancelAnimation(breathe);
 
-    if (!animateMotion) {
+    if (!animateMotion || motion === 0) {
       driftA.set(0);
       driftB.set(0);
       breathe.set(0);
       return;
     }
 
+    const period = 1.5 - motion / 100;
     driftA.set(
       withRepeat(
-        withTiming(1, { duration: CLOUD_A_DURATION_MS, easing: Easing.inOut(Easing.sin) }),
+        withTiming(1, { duration: CLOUD_A_DURATION_MS * period, easing: Easing.inOut(Easing.sin) }),
         -1,
         true,
       ),
     );
     driftB.set(
       withRepeat(
-        withTiming(1, { duration: CLOUD_B_DURATION_MS, easing: Easing.inOut(Easing.sin) }),
+        withTiming(1, { duration: CLOUD_B_DURATION_MS * period, easing: Easing.inOut(Easing.sin) }),
         -1,
         true,
       ),
     );
     breathe.set(
       withRepeat(
-        withTiming(1, { duration: WASH_BREATHE_DURATION_MS, easing: Easing.inOut(Easing.sin) }),
+        withTiming(1, {
+          duration: WASH_BREATHE_DURATION_MS * period,
+          easing: Easing.inOut(Easing.sin),
+        }),
         -1,
         true,
       ),
@@ -106,7 +122,7 @@ export const AmbientBackgroundLayer = memo(function AmbientBackgroundLayer({
       cancelAnimation(driftB);
       cancelAnimation(breathe);
     };
-  }, [animateMotion, breathe, driftA, driftB]);
+  }, [animateMotion, breathe, driftA, driftB, motion]);
 
   const maxShiftX = Math.round(safeWidth * 0.05);
   const maxShiftY = Math.round(safeHeight * 0.045);
@@ -142,7 +158,7 @@ export const AmbientBackgroundLayer = memo(function AmbientBackgroundLayer({
   const washGlowStyle = useAnimatedStyle(() => {
     const t = breathe.get();
     return {
-      opacity: washGlowBaseOpacity + t * (hasArtwork ? 0.14 : 0.20),
+      opacity: washGlowBaseOpacity + t * (hasArtwork ? 0.14 : 0.2),
     };
   });
 
@@ -161,7 +177,7 @@ export const AmbientBackgroundLayer = memo(function AmbientBackgroundLayer({
   const baseEnd = split ? { x: 0.92, y: 1.0 } : { x: 0.85, y: 1.0 };
 
   const primaryWashAlpha = hasArtwork ? 0.42 : 0.68;
-  const secondaryWashAlpha = hasArtwork ? 0.36 : 0.60;
+  const secondaryWashAlpha = hasArtwork ? 0.36 : 0.6;
   const accentWashAlpha = hasArtwork ? 0.28 : 0.52;
 
   return (
@@ -186,63 +202,73 @@ export const AmbientBackgroundLayer = memo(function AmbientBackgroundLayer({
           <Animated.View style={[cloudFrameStyle, cloudAStyle]}>
             <Image
               source={{ uri: effectiveArtworkUri }}
-              blurRadius={primaryBlur}
+              resizeMethod={imageLimit ? 'resize' : 'auto'}
+              blurRadius={Math.ceil((blurOnly ? primaryBlur + 20 : primaryBlur) / scale)}
               resizeMode="cover"
               fadeDuration={0}
               onError={() => setFailedUri(effectiveArtworkUri)}
-              style={[styles.fill, { opacity: tuned.cloudPrimaryOpacity }]}
+              style={[
+                imageStyle,
+                { opacity: blurOnly ? 0.48 + intensity * 0.004 : tuned.cloudPrimaryOpacity },
+              ]}
             />
           </Animated.View>
-          <Animated.View style={[cloudFrameStyle, cloudBStyle]}>
-            <Image
-              source={{ uri: effectiveArtworkUri }}
-              blurRadius={secondaryBlur}
-              resizeMode="cover"
-              fadeDuration={0}
-              onError={() => setFailedUri(effectiveArtworkUri)}
-              style={[styles.fill, { opacity: tuned.cloudSecondaryOpacity }]}
+          {!blurOnly && (
+            <Animated.View style={[cloudFrameStyle, cloudBStyle]}>
+              <Image
+                source={{ uri: effectiveArtworkUri }}
+                resizeMethod={imageLimit ? 'resize' : 'auto'}
+                blurRadius={Math.ceil(secondaryBlur / scale)}
+                resizeMode="cover"
+                fadeDuration={0}
+                onError={() => setFailedUri(effectiveArtworkUri)}
+                style={[imageStyle, { opacity: tuned.cloudSecondaryOpacity }]}
+              />
+            </Animated.View>
+          )}
+        </>
+      )}
+
+      {(!blurOnly || !hasArtwork) && (
+        <>
+          {/* Layer 2: Multi-directional atmospheric palette washes */}
+          <LinearGradient
+            colors={[
+              withAlpha(tuned.washPrimary, primaryWashAlpha),
+              withAlpha(tuned.washPrimary, primaryWashAlpha * 0.35),
+              withAlpha(tuned.washPrimary, 0),
+            ]}
+            locations={[0, 0.46, 0.92]}
+            start={split ? { x: 0.0, y: 0.1 } : { x: 0.5, y: 0.0 }}
+            end={split ? { x: 0.78, y: 0.92 } : { x: 0.5, y: 0.78 }}
+            style={styles.fill}
+          />
+          <LinearGradient
+            colors={[
+              withAlpha(tuned.washSecondary, 0),
+              withAlpha(tuned.washSecondary, secondaryWashAlpha * 0.42),
+              withAlpha(tuned.washSecondary, secondaryWashAlpha),
+            ]}
+            locations={[0.08, 0.58, 1]}
+            start={split ? { x: 0.18, y: 0.05 } : { x: 0.1, y: 0.25 }}
+            end={split ? { x: 1.0, y: 0.95 } : { x: 0.9, y: 1.0 }}
+            style={styles.fill}
+          />
+          <Animated.View style={[styles.fill, washGlowStyle]}>
+            <LinearGradient
+              colors={[
+                withAlpha(tuned.washGlow, accentWashAlpha),
+                withAlpha(tuned.washAccent, accentWashAlpha * 0.48),
+                withAlpha(tuned.washAccent, 0),
+              ]}
+              locations={[0, 0.42, 0.88]}
+              start={split ? { x: 0.32, y: 0.0 } : { x: 0.85, y: 0.12 }}
+              end={split ? { x: 0.76, y: 1.0 } : { x: 0.15, y: 0.88 }}
+              style={styles.fill}
             />
           </Animated.View>
         </>
       )}
-
-      {/* Layer 2: Multi-directional atmospheric palette washes */}
-      <LinearGradient
-        colors={[
-          withAlpha(tuned.washPrimary, primaryWashAlpha),
-          withAlpha(tuned.washPrimary, primaryWashAlpha * 0.35),
-          withAlpha(tuned.washPrimary, 0),
-        ]}
-        locations={[0, 0.46, 0.92]}
-        start={split ? { x: 0.0, y: 0.1 } : { x: 0.5, y: 0.0 }}
-        end={split ? { x: 0.78, y: 0.92 } : { x: 0.5, y: 0.78 }}
-        style={styles.fill}
-      />
-      <LinearGradient
-        colors={[
-          withAlpha(tuned.washSecondary, 0),
-          withAlpha(tuned.washSecondary, secondaryWashAlpha * 0.42),
-          withAlpha(tuned.washSecondary, secondaryWashAlpha),
-        ]}
-        locations={[0.08, 0.58, 1]}
-        start={split ? { x: 0.18, y: 0.05 } : { x: 0.1, y: 0.25 }}
-        end={split ? { x: 1.0, y: 0.95 } : { x: 0.9, y: 1.0 }}
-        style={styles.fill}
-      />
-      <Animated.View style={[styles.fill, washGlowStyle]}>
-        <LinearGradient
-          colors={[
-            withAlpha(tuned.washGlow, accentWashAlpha),
-            withAlpha(tuned.washAccent, accentWashAlpha * 0.48),
-            withAlpha(tuned.washAccent, 0),
-          ]}
-          locations={[0, 0.42, 0.88]}
-          start={split ? { x: 0.32, y: 0.0 } : { x: 0.85, y: 0.12 }}
-          end={split ? { x: 0.76, y: 1.0 } : { x: 0.15, y: 0.88 }}
-          style={styles.fill}
-        />
-      </Animated.View>
-
       {/* Layer 3: Adaptive readability & positional contrast scrim */}
       <LinearGradient
         colors={[

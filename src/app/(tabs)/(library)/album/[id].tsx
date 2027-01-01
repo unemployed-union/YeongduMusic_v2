@@ -31,6 +31,11 @@ import type { Album, Song } from '@/types/music';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLibraryDetailPreferences } from '@/stores/library-detail-preferences';
 import { useDisplayPreferences } from '@/stores/display-preferences';
+import {
+  AlbumBackground,
+  useAlbumBackground,
+  useAlbumBackgroundOptions,
+} from '@/features/library/album-background';
 import { useAlbumColors } from '@/features/library/use-album-colors';
 import { AlbumArtworkEditor } from '@/features/artwork/album-artwork-editor';
 import { useAlbumHeader } from '@/features/library/use-album-header';
@@ -99,17 +104,27 @@ export default function AlbumScreen() {
     artworkUrl: artworkSong?.artworkUrl,
     palette: artworkSong ? artworkSong.palette : album.palette,
   };
-  const decorated =
+  const options = useAlbumBackgroundOptions();
+  const legacy = options.mode === 'default';
+  const enabled =
     detailReady &&
     !detailLoadError &&
-    albumColorsEnabled &&
+    (legacy ? albumColorsEnabled : options.mode !== 'solid') &&
     !hideArtwork &&
     !!(artworkAlbum.artworkUrl || artworkAlbum.palette);
   const { colors: albumColors, ready: colorsReady } = useAlbumColors(
     artworkAlbum.artworkUrl,
     artworkAlbum.palette,
-    decorated,
+    enabled,
   );
+  const { ambient, artworkUri } = useAlbumBackground(
+    enabled && colorsReady && !legacy ? artworkAlbum.artworkUrl : undefined,
+    enabled && !legacy ? artworkAlbum.palette : undefined,
+  );
+  const enhanced = enabled && !legacy && !!ambient && colorsReady && songs.length > 0;
+  const decorated = legacy ? enabled : enhanced;
+  const rowSurface = enhanced ? colors.background + 'E0' : colors.background;
+  const trackSurface = enhanced && detail.split ? 'transparent' : rowSurface;
   const appearanceReady = detailReady && colorsReady;
   const artworkSize = Math.max(100, Math.min(width - 100, 292));
   const [heroHeight, setHeroHeight] = useState(artworkSize + 170 + headerHeight);
@@ -118,7 +133,7 @@ export default function AlbumScreen() {
     heroHeight,
     headerHeight,
   );
-  const backdrop = appearanceReady && decorated && songs.length > 0 && (
+  const backdrop = legacy && appearanceReady && decorated && songs.length > 0 && (
     <LinearGradient
       pointerEvents="none"
       accessibilityElementsHidden
@@ -149,7 +164,7 @@ export default function AlbumScreen() {
   );
   const renderSong = useCallback(
     ({ item }: { item: AlbumTrackRow }) => (
-      <View style={{ backgroundColor: colors.background }}>
+      <View style={{ backgroundColor: trackSurface }}>
         {item.showDiscHeading && (
           <Text accessibilityRole="header" style={[styles.discHeading, { color: colors.muted }]}>
             DISC {item.discNumber}
@@ -159,10 +174,7 @@ export default function AlbumScreen() {
           {item.tracks.map((track) => (
             <View
               key={track.song.id}
-              style={[
-                styles.song,
-                detail.split ? styles.splitSong : { width: width / columns },
-              ]}
+              style={[styles.song, detail.split ? styles.splitSong : { width: width / columns }]}
             >
               <SongRow
                 song={track.song}
@@ -175,16 +187,13 @@ export default function AlbumScreen() {
         </View>
       </View>
     ),
-    [colors.background, colors.muted, play, width, columns, detail.split],
+    [trackSurface, colors.muted, play, width, columns, detail.split],
   );
   const playActionFeedback = (
     <>
       {query.data?.stale && (
         <Text
-          style={[
-            styles.count,
-            { color: detail.split && decorated ? '#E5E5EB' : colors.muted },
-          ]}
+          style={[styles.count, { color: detail.split && decorated ? '#E5E5EB' : colors.muted }]}
         >
           오프라인 보관함 · 마지막으로 저장된 목록
         </Text>
@@ -192,10 +201,7 @@ export default function AlbumScreen() {
       {query.isRefetchError && (
         <Pressable onPress={() => void query.refetch()}>
           <Text
-            style={[
-              styles.count,
-              { color: detail.split && decorated ? '#FFFFFF' : colors.tint },
-            ]}
+            style={[styles.count, { color: detail.split && decorated ? '#FFFFFF' : colors.tint }]}
           >
             {query.error.message} · 다시 시도
           </Text>
@@ -203,10 +209,7 @@ export default function AlbumScreen() {
       )}
       {playError && (
         <Text
-          style={[
-            styles.count,
-            { color: detail.split && decorated ? '#FFE2E7' : colors.tint },
-          ]}
+          style={[styles.count, { color: detail.split && decorated ? '#FFE2E7' : colors.tint }]}
         >
           {playError}
         </Text>
@@ -238,7 +241,7 @@ export default function AlbumScreen() {
       <Text style={[styles.playText, { color: playColor }]}>전체 재생</Text>
     </Pressable>
   );
-  const splitHeroBackground = appearanceReady && decorated && songs.length > 0 && (
+  const splitHeroBackground = legacy && appearanceReady && decorated && songs.length > 0 && (
     <LinearGradient
       pointerEvents="none"
       accessibilityElementsHidden
@@ -310,10 +313,7 @@ export default function AlbumScreen() {
                 playHaptic('longPress');
                 setEditingArtwork(true);
               }}
-              style={[
-                styles.artShadow,
-                { width: detail.artworkSize, height: detail.artworkSize },
-              ]}
+              style={[styles.artShadow, { width: detail.artworkSize, height: detail.artworkSize }]}
             >
               <Artwork item={artworkAlbum} size={detail.artworkSize} radius={14} />
             </Pressable>
@@ -348,10 +348,7 @@ export default function AlbumScreen() {
               key={`${album.id}-split`}
               data={discLayout.rows}
               keyExtractor={(row) => row.key}
-              contentContainerStyle={[
-                styles.splitList,
-                { paddingBottom: 180 + safeBottom },
-              ]}
+              contentContainerStyle={[styles.splitList, { paddingBottom: 180 + safeBottom }]}
               alwaysBounceVertical
               refreshControl={
                 <RefreshControl
@@ -451,15 +448,20 @@ export default function AlbumScreen() {
                     >
                       {artist}
                     </Text>
-                    <Text
-                      style={[styles.count, { color: decorated ? '#E5E5EB' : colors.muted }]}
-                    >
+                    <Text style={[styles.count, { color: decorated ? '#E5E5EB' : colors.muted }]}>
                       {discLayout.showDiscs ? `${discLayout.discCount}개 디스크 · ` : ''}
                       {query.data?.total ?? 0}곡
                     </Text>
                   </View>
                 </View>
-                <View style={[styles.actions, { backgroundColor: colors.background }]}>
+                <View style={[styles.actions, !enhanced && { backgroundColor: colors.background }]}>
+                  {enhanced && (
+                    <LinearGradient
+                      pointerEvents="none"
+                      colors={[colors.background + '00', rowSurface]}
+                      style={StyleSheet.absoluteFill}
+                    />
+                  )}
                   {playButton}
                   {playActionFeedback}
                 </View>
@@ -472,7 +474,7 @@ export default function AlbumScreen() {
               style={{
                 flex: 1,
                 minHeight: 180 + safeBottom,
-                backgroundColor: colors.background,
+                backgroundColor: rowSurface,
               }}
             />
           }
@@ -489,7 +491,7 @@ export default function AlbumScreen() {
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <Stack.Screen
         options={{
-          headerTintColor: !detail.split && lightHeader ? '#FFFFFF' : colors.tint,
+          headerTintColor: lightHeader && (!detail.split || enhanced) ? '#FFFFFF' : colors.tint,
           headerTitleStyle: { color: !detail.split && lightHeader ? '#FFFFFF' : colors.text },
         }}
       />
@@ -497,6 +499,18 @@ export default function AlbumScreen() {
         <StatusBar
           style={(!detail.split && lightHeader) || scheme === 'dark' ? 'light' : 'dark'}
           animated
+        />
+      )}
+      {enhanced && ambient && (
+        <AlbumBackground
+          options={options}
+          ambient={ambient}
+          artworkUri={artworkUri}
+          theme={colors.background}
+          split={detail.split}
+          paneWidth={detail.paneWidth}
+          maxWidth={detail.maxWidth}
+          covered={editingArtwork}
         />
       )}
       {renderedBackdrop}
@@ -578,7 +592,13 @@ const styles = StyleSheet.create({
   splitTracks: { flex: 1, minWidth: 0 },
   splitList: { flexGrow: 1, paddingHorizontal: 6 },
   trackRow: { flexDirection: 'row' },
-  discHeading: { paddingHorizontal: 22, paddingTop: 20, paddingBottom: 8, fontSize: 14, fontWeight: '700' },
+  discHeading: {
+    paddingHorizontal: 22,
+    paddingTop: 20,
+    paddingBottom: 8,
+    fontSize: 14,
+    fontWeight: '700',
+  },
   footer: { flexGrow: 1 },
   title: { fontSize: 26, fontWeight: '800', marginTop: 20, textAlign: 'center' },
   artist: { fontSize: 16, fontWeight: '600', marginTop: 5, textAlign: 'center' },

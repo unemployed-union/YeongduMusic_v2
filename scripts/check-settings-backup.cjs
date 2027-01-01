@@ -122,6 +122,29 @@ async function main() {
     { preferences: { ...general.preferences, playerBackground: { mode: 'invalid', brightness: 50, intensity: 70, blurStrength: 75, pauseOnLowPower: true } } }]) {
     assert.throws(() => format.parseSettingsBackup(JSON.stringify({ ...general, ...change })));
   }
+  const backgroundStore = () => load('src/stores/player-background-preferences.ts', {
+    ...themeMocks,
+    '@/features/settings/player-background-preferences': playerBackgroundRules,
+  }).usePlayerBackgroundPreferences;
+  const isolated = backgroundStore();
+  const initial = isolated.getState().preferences;
+  const {albumBackground} = playerBackgroundRules;
+  assert.equal(albumBackground(initial).mode,'default');
+  await isolated.getState().updateAlbum({mode:'blur',brightness:32});
+  await isolated.getState().updateAlbum({linked:true});
+  await isolated.getState().setBrightness(88);
+  assert.equal(albumBackground(isolated.getState().preferences).brightness,88);
+  const restart = backgroundStore();
+  await restart.getState().load();
+  assert.equal(albumBackground(restart.getState().preferences).brightness,88);
+  await restart.getState().updateAlbum({linked:false});
+  const saved = restart.getState().preferences;
+  const decoded = format.parseSettingsBackup(JSON.stringify({...general,preferences:{...general.preferences,playerBackground:saved}}));
+  assert.equal(albumBackground(decoded.preferences.playerBackground).brightness,32);
+  assert.equal(albumBackground(decoded.preferences.playerBackground).mode,'blur');
+  await restart.getState().restore(initial);
+  assert.equal(albumBackground(restart.getState().preferences).mode,'blur');
+  await storage.setItemAsync('yeongdumusic-player-background-v1',JSON.stringify(initial));
   const withBg = format.parseSettingsBackup(JSON.stringify({ ...general, preferences: { ...general.preferences, playerBackground: { mode: 'ambient', brightness: 45, intensity: 80, blurStrength: 60, pauseOnLowPower: false } } }));
   assert.deepEqual(withBg.preferences.playerBackground, { mode: 'ambient', brightness: 45, intensity: 80, blurStrength: 60, pauseOnLowPower: false });
   assert.throws(() => format.checkBackupSize('가'.repeat(format.MAX_BACKUP_BYTES / 2)), /2MB/, 'Size limit counts UTF-8 bytes');

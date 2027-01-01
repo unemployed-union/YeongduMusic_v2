@@ -86,6 +86,7 @@ function BackgroundCrossfadeLayer({
       <AmbientBackgroundLayer
         ambient={ambient ?? DEFAULT_AMBIENT_PALETTE}
         artworkUri={artworkUri ?? null}
+        motion={preferences.motion}
         brightness={preferences.brightness}
         intensity={preferences.intensity}
         blurStrength={preferences.blurStrength}

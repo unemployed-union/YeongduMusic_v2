@@ -1,3 +1,5 @@
+import { usePlayerBackgroundPreferences } from '@/stores/player-background-preferences';
+import { albumBackground } from '@/features/settings/player-background-preferences';
 import { useDisplayPreferences } from '@/stores/display-preferences';
 import { useLibraryDetailPreferences } from '@/stores/library-detail-preferences';
 import { readArtworkColors } from '@/services/artwork/palette';
@@ -9,10 +11,12 @@ export async function prepareAlbumColors(uri: string | undefined) {
   }
   try {
     await useLibraryDetailPreferences.getState().load();
+    const { mode } = albumBackground(usePlayerBackgroundPreferences.getState().preferences);
     const current = useLibraryDetailPreferences.getState();
     if (
       current.loadError ||
-      !current.preferences.albumColors ||
+      mode === 'solid' ||
+      (mode === 'default' && !current.preferences.albumColors) ||
       useDisplayPreferences.getState().hideArtwork
     ) {
       return;

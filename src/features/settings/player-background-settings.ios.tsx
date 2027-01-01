@@ -1,104 +1,137 @@
-import { useEffect, useRef, useState } from 'react';
-import { Group, Slider } from '@expo/ui/swift-ui';
-import { accessibilityLabel, disabled as unavailable } from '@expo/ui/swift-ui/modifiers';
-import { usePlayerBackgroundPreferences } from '@/stores/player-background-preferences';
+import { useRef, useState } from 'react';
+import { usePlayerBackgroundStore } from '@/stores/player-background';
+import { tuneAmbientPalette } from '@/features/playback/artwork-colors';
+import { useColors } from '@/theme/tokens';
+import { Group, Slider, RoundedRectangle, Text } from '@expo/ui/swift-ui';
 import {
-  PLAYER_BACKGROUND_MODE_LABELS,
-  PLAYER_BACKGROUND_MODES,
-  type PlayerBackgroundMode,
-} from './player-background-preferences';
+  frame,
+  foregroundStyle,
+  accessibilityLabel,
+  disabled as unavailable,
+} from '@expo/ui/swift-ui/modifiers';
+import { useBackgroundSettings } from './use-background-settings';
+import { BACKGROUND_LABELS, type BackgroundMode } from './player-background-preferences';
 import { SettingsFeedback, SettingsPicker, SettingsToggle } from './ios/controls';
 
 function NativeSliderRow({
   label,
   value,
   disabled,
+  onDraft,
   onCommit,
 }: {
   label: string;
   value: number;
   disabled: boolean;
+  onDraft: (next: number) => void;
   onCommit: (next: number) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<number | null>(null);
   const latest = useRef(value);
   return (
-    <Slider
-      value={draft ?? value}
-      min={0}
-      max={100}
-      step={1}
-      modifiers={[accessibilityLabel(label), unavailable(disabled)]}
-      onValueChange={(next) => {
-        latest.current = next;
-        setDraft(next);
-      }}
-      onEditingChanged={(editing) => {
-        if (editing) {
-          latest.current = draft ?? value;
-        } else if (!disabled) {
-          void onCommit(Math.round(latest.current))
-            .catch(() => {})
-            .finally(() => setDraft(null));
-        }
-      }}
-    />
+    <Group>
+      <Text>{label + ' · ' + Math.round(draft ?? value)}</Text>
+      <Slider
+        value={draft ?? value}
+        min={0}
+        max={100}
+        step={1}
+        modifiers={[accessibilityLabel(label), unavailable(disabled)]}
+        onValueChange={(next) => {
+          latest.current = next;
+          onDraft(next);
+          setDraft(next);
+        }}
+        onEditingChanged={(editing) => {
+          if (editing) {
+            latest.current = draft ?? value;
+          } else if (!disabled) {
+            void onCommit(Math.round(latest.current))
+              .catch(() => {})
+              .finally(() => setDraft(null));
+          }
+        }}
+      />
+    </Group>
   );
 }
 
-export function PlayerBackgroundSettings() {
-  const state = usePlayerBackgroundPreferences();
-  const load = state.load;
-  useEffect(() => {
-    void load();
-  }, [load]);
+export function PlayerBackgroundSettings({ album = false }: { album?: boolean }) {
+  const { state, load, preferences, linked, modes, setMode, setPause, slider, preview } =
+    useBackgroundSettings(album);
 
+  const colors = useColors();
+  const ambient = usePlayerBackgroundStore((s) => s.ambient);
+  const tuned = tuneAmbientPalette(ambient, preview);
+  let swatches = [tuned.washPrimary, tuned.washSecondary, tuned.baseDeep];
+  if (preview.mode === 'default') {
+    swatches = [...ambient.gradient];
+  } else if (preview.mode === 'solid') {
+    swatches = [colors.background, colors.background];
+  }
+  if (album && preview.mode !== 'solid') {
+    swatches.push(colors.background);
+  }
   const blocked = !state.ready || state.loading || state.loadError || state.saving;
-  const preferences = state.preferences;
 
   return (
     <Group>
-      <SettingsPicker
-        label="배경 모드"
-        value={preferences.mode}
-        options={PLAYER_BACKGROUND_MODES.map((mode) => ({
-          label: PLAYER_BACKGROUND_MODE_LABELS[mode],
-          value: mode,
-        }))}
-        disabled={blocked}
-        onChange={(next) => {
-          void state.setMode(next as PlayerBackgroundMode).catch(() => {});
-        }}
+      {album && (
+        <SettingsToggle
+          label="재생 화면 배경 설정과 동일하게 적용"
+          value={linked}
+          disabled={blocked}
+          onChange={(value) => void state.updateAlbum({ linked: value }).catch(() => {})}
+        />
+      )}
+      <RoundedRectangle
+        cornerRadius={12}
+        modifiers={[
+          frame({ height: 90 }),
+          foregroundStyle({
+            type: 'linearGradient',
+            colors: swatches,
+            startPoint: { x: 0, y: 0 },
+            endPoint: { x: 0.7, y: 1 },
+          }),
+          accessibilityLabel('배경 색상 미리보기'),
+        ]}
       />
-      {preferences.mode !== 'default' && (
+      {!linked && (
+        <SettingsPicker
+          label="배경 모드"
+          value={preferences.mode}
+          options={modes.map((mode) => ({
+            label: BACKGROUND_LABELS[mode],
+            value: mode,
+          }))}
+          disabled={blocked}
+          onChange={(next) => {
+            void setMode(next as BackgroundMode).catch(() => {});
+          }}
+        />
+      )}
+      {!linked && preferences.mode !== 'default' && preferences.mode !== 'solid' && (
         <>
+          <NativeSliderRow label="배경 밝기" {...slider('brightness')} disabled={blocked} />
+          <NativeSliderRow label="색상 강도" {...slider('intensity')} disabled={blocked} />
           <NativeSliderRow
-            label="배경 밝기"
-            value={preferences.brightness}
+            label={preferences.mode === 'blur' ? '블러 강도' : '색상 확산'}
+            {...slider('blurStrength')}
             disabled={blocked}
-            onCommit={(next) => state.setBrightness(next)}
-          />
-          <NativeSliderRow
-            label="색상 강도"
-            value={preferences.intensity}
-            disabled={blocked}
-            onCommit={(next) => state.setIntensity(next)}
-          />
-          <NativeSliderRow
-            label="색상 확산"
-            value={preferences.blurStrength}
-            disabled={blocked}
-            onCommit={(next) => state.setBlurStrength(next)}
           />
         </>
       )}
-      {preferences.mode === 'dynamic' && (
+      {!linked && preferences.mode === 'dynamic' && (
+        <NativeSliderRow label="배경 움직임" {...slider('motion')} disabled={blocked} />
+      )}
+      {!linked && preferences.mode === 'dynamic' && preferences.motion !== 0 && (
         <SettingsToggle
           label="저전력 모드에서 움직임 중단"
           value={preferences.pauseOnLowPower}
           disabled={blocked}
           onChange={(enabled) => {
-            void state.setPauseOnLowPower(enabled).catch(() => {});
+            void setPause(enabled).catch(() => {});
           }}
         />
       )}

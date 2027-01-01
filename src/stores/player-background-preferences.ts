@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import {
   DEFAULT_PLAYER_BACKGROUND_PREFERENCES,
+  DEFAULT_ALBUM_BACKGROUND,
+  type AlbumBackgroundPreferences,
   parsePlayerBackgroundPreferences,
   type PlayerBackgroundMode,
   type PlayerBackgroundPreferences,
@@ -13,6 +15,8 @@ import {
 type State = PreferenceStatus & {
   preferences: PlayerBackgroundPreferences;
   load: (force?: boolean) => Promise<void>;
+  updateAlbum: (change: Partial<AlbumBackgroundPreferences>) => Promise<void>;
+  setMotion: (motion: number) => Promise<void>;
   setMode: (mode: PlayerBackgroundMode) => Promise<void>;
   setBrightness: (brightness: number) => Promise<void>;
   setIntensity: (intensity: number) => Promise<void>;
@@ -45,6 +49,13 @@ export const usePlayerBackgroundPreferences = create<State>((set, get) => {
     preferences: { ...DEFAULT_PLAYER_BACKGROUND_PREFERENCES },
     ...persistence.initial,
     load: persistence.load,
+    updateAlbum: (change) =>
+      persistence.save((current) => ({
+        ...current,
+        album: { ...(current.album ?? DEFAULT_ALBUM_BACKGROUND), ...change },
+      })),
+    setMotion: (motion) =>
+      persistence.save((current) => ({ ...current, motion: clampPercent(motion) })),
     setMode: (mode) =>
       persistence.save((current) => ({
         ...current,
@@ -72,7 +83,12 @@ export const usePlayerBackgroundPreferences = create<State>((set, get) => {
       })),
     restore: (value) => {
       const preferences = parsePlayerBackgroundPreferences(value);
-      return persistence.save(() => preferences);
+      return persistence.save((current) => {
+        if (current.album && !preferences.album) {
+          return { ...preferences, album: current.album };
+        }
+        return preferences;
+      });
     },
   };
 });

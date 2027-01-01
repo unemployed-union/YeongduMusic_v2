@@ -74,6 +74,13 @@ export default function PlaybackSettingsScreen() {
       >
         <PlayerBackgroundSettings />
       </SettingsSection>
+      <SettingsSection
+        title="앨범 화면 배경"
+        nativeContent
+        description="기본은 기존 앨범 상단 색상 설정을 따릅니다. 공유를 끄면 저장해 둔 앨범 설정으로 돌아갑니다."
+      >
+        <PlayerBackgroundSettings album />
+      </SettingsSection>
       {!isIosSystemSettingsAvailable && (
         <SettingsSection title="화면 효과" description={SETTINGS_DESCRIPTIONS.blur} nativeContent>
           <BlurSettings />
